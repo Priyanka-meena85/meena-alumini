@@ -18,7 +18,16 @@ import { usePlatform } from "@/components/PlatformContext";
 import { PitchPost } from "@/lib/types";
 
 export function CommunityPitchFeed() {
-  const { db, session, activeMemberId, mutatePlatform, notify } = usePlatform();
+  const {
+    db,
+    session,
+    activeMemberId,
+    loginMember,
+    signupMember,
+    mutatePlatform,
+    notify,
+  } = usePlatform();
+  const [demoSwitching, setDemoSwitching] = useState<string | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<string>("All");
   const [sortBy, setSortBy] = useState<"latest" | "likes" | "score">("latest");
   const [composerOpen, setComposerOpen] = useState(false);
@@ -80,6 +89,56 @@ export function CommunityPitchFeed() {
     }
     return base;
   }, [db.pitches, categoryFilter, sortBy]);
+
+  const handleDemoPitchAuth = async (role: "founder" | "alumni") => {
+    setDemoSwitching(role);
+    try {
+      if (role === "alumni") {
+        const mentorId = db.mentors[0]?.memberId || "SGM-1998-0001";
+        let res = await loginMember(mentorId, { otp: "2026" });
+        if (!res.ok) {
+          res = await loginMember(mentorId, { password: "Showcase@2026" });
+        }
+        if (res.ok) {
+          notify(`Showcase Mode: Signed in as Alumni Supporter (${mentorId}) to Like, Comment & Back Startups.`);
+        } else {
+          notify(res.error || "Unable to switch to Alumni Supporter.");
+        }
+        return;
+      }
+
+      const demoEmail = "founder.demo2026@ecameena.org";
+      let res = await loginMember(demoEmail, { password: "Showcase@2026" });
+      if (!res.ok) {
+        const signupRes = await signupMember({
+          fullName: "Aarav Meena",
+          email: demoEmail,
+          phone: "+91 98290 20261",
+          password: "Showcase@2026",
+          department: "CSE",
+          admissionYear: "2022",
+          passingYear: "2026",
+          degree: "B.Tech",
+          category: "Student Member",
+          city: "Ajmer",
+          state: "Rajasthan",
+          occupation: "Final-Year Startup Founder",
+          organization: "CampusGrid Innovation Lab",
+          designation: "Final-Year Founder & Product Lead",
+          academicPercentage: 86.5,
+          familyIncomeInr: 240000,
+        });
+        if (!signupRes.ok) {
+          res = await loginMember(demoEmail, { password: "Showcase@2026" });
+        }
+      }
+      setAuthorRole("Final-Year Founder");
+      setComposerOpen(true);
+      notify("Showcase Mode: Signed in as Final-Year Student Founder — Pitch Composer Ready.");
+    } finally {
+      setDemoSwitching(null);
+    }
+  };
 
   const handlePublishPitch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -207,23 +266,61 @@ export function CommunityPitchFeed() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {session ? (
-            <button
-              type="button"
-              onClick={() => setComposerOpen((v) => !v)}
-              className="btn-gold px-4 py-2.5 rounded-lg text-xs inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              {composerOpen ? "Close Pitch Composer" : "+ Post Product / Startup Pitch"}
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setComposerOpen((v) => !v)}
+                className="btn-gold px-4 py-2.5 rounded-lg text-xs inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                {composerOpen ? "Close Pitch Composer" : "+ Post Product / Startup Pitch"}
+              </button>
+              <button
+                type="button"
+                disabled={demoSwitching !== null}
+                onClick={() => void handleDemoPitchAuth("alumni")}
+                className="btn-outline-navy px-3 py-2.5 rounded-lg text-xs cursor-pointer disabled:opacity-60"
+              >
+                {demoSwitching === "alumni" ? "Switching..." : "Demo: Alumni Supporter"}
+              </button>
+              <button
+                type="button"
+                disabled={demoSwitching !== null}
+                onClick={() => void handleDemoPitchAuth("founder")}
+                className="btn-outline-navy px-3 py-2.5 rounded-lg text-xs cursor-pointer disabled:opacity-60"
+              >
+                {demoSwitching === "founder" ? "Switching..." : "Demo: Student Founder"}
+              </button>
+            </>
           ) : (
-            <Link
-              href="/portal/member?tab=register"
-              className="btn-gold px-4 py-2.5 rounded-lg text-xs inline-flex items-center gap-1.5"
-            >
-              Sign In / Sign Up to Pitch →
-            </Link>
+            <>
+              <button
+                type="button"
+                disabled={demoSwitching !== null}
+                onClick={() => void handleDemoPitchAuth("founder")}
+                className="btn-gold px-3.5 py-2.5 rounded-lg text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                <Rocket className="w-3.5 h-3.5" />
+                {demoSwitching === "founder" ? "Signing in..." : "1-Click Demo: Student Founder"}
+              </button>
+              <button
+                type="button"
+                disabled={demoSwitching !== null}
+                onClick={() => void handleDemoPitchAuth("alumni")}
+                className="btn-navy px-3.5 py-2.5 rounded-lg text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                <Handshake className="w-3.5 h-3.5" />
+                {demoSwitching === "alumni" ? "Signing in..." : "1-Click Demo: Alumni Supporter"}
+              </button>
+              <Link
+                href="/portal/member?tab=register"
+                className="btn-outline-navy px-3.5 py-2.5 rounded-lg text-xs inline-flex items-center gap-1.5"
+              >
+                Sign In / Sign Up →
+              </Link>
+            </>
           )}
         </div>
       </div>

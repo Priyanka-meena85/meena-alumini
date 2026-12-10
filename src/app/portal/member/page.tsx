@@ -152,7 +152,18 @@ function getStatusNoticeCopy(status: ApprovalStatus): {
 }
 
 export default function MemberPortalPage() {
-  const { db, isLoaded, session, loginMember, logout, activeMemberId, setActiveMemberId, mutatePlatform, notify } = usePlatform();
+  const {
+    db,
+    isLoaded,
+    session,
+    loginMember,
+    signupMember,
+    logout,
+    activeMemberId,
+    setActiveMemberId,
+    mutatePlatform,
+    notify,
+  } = usePlatform();
 
   const [panelMode, setPanelMode] = useState<PanelMode>("alumni");
   const [activeTab, setActiveTab] = useState<MemberTab>("overview");
@@ -191,6 +202,7 @@ export default function MemberPortalPage() {
   const [loginPassword, setLoginPassword] = useState("");
   const [loginClaimOtp, setLoginClaimOtp] = useState("");
   const [showClaimOtp, setShowClaimOtp] = useState(false);
+  const [demoLoginBusy, setDemoLoginBusy] = useState<string | null>(null);
 
   // Inline Edit Profile state
   const [isEditingProfile, setIsEditingProfile] = useState(false);
@@ -388,6 +400,144 @@ export default function MemberPortalPage() {
     setLoginClaimOtp("");
     setShowClaimOtp(false);
     setActiveTab("overview");
+  };
+
+  type DemoMemberPreset =
+    | "student_2022"
+    | "student_2025"
+    | "alumni_mentor"
+    | "final_year_founder"
+    | "life_member";
+
+  const handleDemoMemberLogin = async (preset: DemoMemberPreset) => {
+    setDemoLoginBusy(preset);
+    try {
+      const loginExistingOrClaim = async (id: string) => {
+        let res = await loginMember(id, { otp: "2026" });
+        if (!res.ok) {
+          res = await loginMember(id, { password: "Showcase@2026" });
+        }
+        return res;
+      };
+
+      if (preset === "student_2022") {
+        const targetId =
+          db.members.find((m) => m.id === "SGM-2022-0449")?.id ??
+          db.members.find((m) => m.category === "Student Member")?.id ??
+          "SGM-2022-0449";
+        const res = await loginExistingOrClaim(targetId);
+        if (!res.ok) {
+          setLoginIdentifier(targetId);
+          notify(res.error || `Enter password for ${targetId} above.`);
+          return;
+        }
+        setActiveMemberId(targetId);
+        setPanelMode("student");
+        setActiveTab("applications");
+        notify("Showcase Login: Student Member (Batch 2022 · Priyanka Meena) with Matched Scholarships.");
+        return;
+      }
+
+      if (preset === "student_2025") {
+        const batch2025 = db.members.find((m) => m.batchYear === "2025");
+        const targetId = batch2025?.id ?? "SGM-2022-0449";
+        const res = await loginExistingOrClaim(targetId);
+        if (!res.ok) {
+          setLoginIdentifier(targetId);
+          notify(res.error || `Enter password for ${targetId} above.`);
+          return;
+        }
+        setActiveMemberId(targetId);
+        setPanelMode("student");
+        setActiveTab("overview");
+        notify(`Showcase Login: Student Member (${batch2025?.fullName || targetId} · Batch 2025).`);
+        return;
+      }
+
+      if (preset === "alumni_mentor") {
+        const targetId = db.mentors[0]?.memberId || "SGM-1998-0001";
+        const res = await loginExistingOrClaim(targetId);
+        if (!res.ok) {
+          setLoginIdentifier(targetId);
+          notify(res.error || `Enter password for ${targetId} above.`);
+          return;
+        }
+        const mentorMember = db.members.find((m) => m.id === targetId);
+        setActiveMemberId(targetId);
+        setPanelMode("alumni");
+        setActiveTab("overview");
+        notify(`Showcase Login: Verified Alumni Mentor (${mentorMember?.fullName || targetId}).`);
+        return;
+      }
+
+      const isFounder = preset === "final_year_founder";
+      const demoEmail = isFounder
+        ? "founder.demo2026@ecameena.org"
+        : "lifemember.demo2026@ecameena.org";
+      const demoPhone = isFounder ? "+91 98290 20261" : "+91 98290 20262";
+
+      let res = await loginMember(demoEmail, { password: "Showcase@2026" });
+      if (!res.ok) {
+        const signupRes = await signupMember(
+          isFounder
+            ? {
+                fullName: "Aarav Meena",
+                email: demoEmail,
+                phone: demoPhone,
+                password: "Showcase@2026",
+                department: "CSE",
+                admissionYear: "2022",
+                passingYear: "2026",
+                degree: "B.Tech",
+                category: "Student Member",
+                city: "Ajmer",
+                state: "Rajasthan",
+                occupation: "Final-Year Startup Founder",
+                organization: "CampusGrid Innovation Lab",
+                designation: "Final-Year Founder & Product Lead",
+                academicPercentage: 86.5,
+                familyIncomeInr: 240000,
+              }
+            : {
+                fullName: "Er. Vikram Singh Meena",
+                email: demoEmail,
+                phone: demoPhone,
+                password: "Showcase@2026",
+                department: "ECE",
+                admissionYear: "2008",
+                passingYear: "2012",
+                degree: "B.Tech",
+                category: "Life Member",
+                city: "Jaipur",
+                state: "Rajasthan",
+                occupation: "Senior Engineering Manager",
+                organization: "Public Sector & Tech Advisory",
+                designation: "Principal Engineer · Life Member",
+              }
+        );
+        if (!signupRes.ok) {
+          res = await loginMember(demoEmail, { password: "Showcase@2026" });
+          if (!res.ok) {
+            notify(signupRes.error || res.error || "Showcase login could not complete.");
+            return;
+          }
+        } else if (signupRes.member) {
+          setActiveMemberId(signupRes.member.id);
+        }
+      }
+
+      if (isFounder) {
+        setPanelMode("student");
+        setActiveTab("applications");
+        notify("Showcase Login: Final-Year Startup Founder (Batch 2026 · Eligible Scholarships Loaded).");
+      } else {
+        setPanelMode("alumni");
+        setActiveTab("overview");
+        notify("Showcase Login: Life Member & Alumni Mentor Dashboard.");
+      }
+    } finally {
+      setDemoLoginBusy(null);
+    }
   };
 
   const needsEditAuth =
@@ -865,6 +1015,54 @@ export default function MemberPortalPage() {
                 </button>
               </form>
             </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-navy/12">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-gold-deep mr-1">
+              1-Click Showcase Logins (Presentation):
+            </span>
+            <button
+              type="button"
+              disabled={demoLoginBusy !== null}
+              onClick={() => void handleDemoMemberLogin("student_2022")}
+              className="px-3 py-1.5 rounded-lg border border-navy/25 bg-ivory text-xs font-semibold text-navy hover:bg-navy hover:text-ivory hover:border-gold transition-colors cursor-pointer disabled:opacity-60"
+            >
+              {demoLoginBusy === "student_2022" ? "Signing in..." : "Student Scholar (Batch 2022)"}
+            </button>
+            <button
+              type="button"
+              disabled={demoLoginBusy !== null}
+              onClick={() => void handleDemoMemberLogin("student_2025")}
+              className="px-3 py-1.5 rounded-lg border border-navy/25 bg-ivory text-xs font-semibold text-navy hover:bg-navy hover:text-ivory hover:border-gold transition-colors cursor-pointer disabled:opacity-60"
+            >
+              {demoLoginBusy === "student_2025" ? "Signing in..." : "Student Member (Batch 2025)"}
+            </button>
+            <button
+              type="button"
+              disabled={demoLoginBusy !== null}
+              onClick={() => void handleDemoMemberLogin("final_year_founder")}
+              className="px-3 py-1.5 rounded-lg border border-saffron/40 bg-ivory text-xs font-semibold text-navy hover:bg-navy hover:text-ivory hover:border-gold transition-colors cursor-pointer disabled:opacity-60"
+            >
+              {demoLoginBusy === "final_year_founder"
+                ? "Signing in..."
+                : "Final-Year Startup Founder (2026)"}
+            </button>
+            <button
+              type="button"
+              disabled={demoLoginBusy !== null}
+              onClick={() => void handleDemoMemberLogin("alumni_mentor")}
+              className="px-3 py-1.5 rounded-lg border border-navy/25 bg-ivory text-xs font-semibold text-navy hover:bg-navy hover:text-ivory hover:border-gold transition-colors cursor-pointer disabled:opacity-60"
+            >
+              {demoLoginBusy === "alumni_mentor" ? "Signing in..." : "Verified Alumni Mentor"}
+            </button>
+            <button
+              type="button"
+              disabled={demoLoginBusy !== null}
+              onClick={() => void handleDemoMemberLogin("life_member")}
+              className="px-3 py-1.5 rounded-lg border border-gold bg-ivory text-xs font-semibold text-navy hover:bg-navy hover:text-ivory transition-colors cursor-pointer disabled:opacity-60"
+            >
+              {demoLoginBusy === "life_member" ? "Signing in..." : "Life Member & Donor"}
+            </button>
           </div>
 
           {panelMode === "student" &&

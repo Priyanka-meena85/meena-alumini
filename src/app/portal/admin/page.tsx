@@ -74,6 +74,30 @@ type AdminSectionTab =
 
 const PAGE_SIZE = 6;
 
+const ROLE_SHOWCASE_HINTS: Record<string, string> = {
+  "Super Admin": "Full CRM, RBAC & Settings",
+  President: "Approvals, Grants & Oversight",
+  "Vice President": "Member CRM & Mentorship",
+  "General Secretary": "Governance, Events & Settings",
+  Treasurer: "Finance, Donations & Vouchers",
+  "Education Committee": "Scholarships & Opportunities",
+  "Welfare Committee": "Confidential Student Welfare",
+  "Event Coordinator": "Events & Registrations",
+  "Membership Coordinator": "Directory & Approvals CRM",
+  "Content Manager": "News, Achievements & Jobs",
+  Auditor: "Read-Only Finance & Audit Logs",
+};
+
+function getPreferredTabForRole(role: AdminRole): AdminSectionTab {
+  if (role === "Treasurer") return "finance";
+  if (role === "Auditor") return "audit";
+  if (role === "Education Committee") return "scholarships";
+  if (role === "Welfare Committee") return "welfare";
+  if (role === "Event Coordinator") return "events";
+  if (role === "Content Manager") return "content";
+  return "members";
+}
+
 const ROLE_DEFAULT_ACTORS: Record<string, string> = {
   "Super Admin": "Super Admin Officer",
   President: "President Desk",
@@ -1181,13 +1205,37 @@ export default function AdminPortalPage() {
     }
     setLoginPasscode("");
     setLoginMfaCode("");
+    const targetPanel = getDefaultPanelForRole(loginRole);
+    setActivePanel(targetPanel);
+    setActiveTab(getPreferredTabForRole(loginRole));
     notify(`Signed in securely as ${loginName.trim()} (${loginRole}).`);
+  };
+
+  const handleQuickDemoRoleLogin = async (role: AdminRole) => {
+    const actor = ROLE_DEFAULT_ACTORS[role] || `${role} Officer`;
+    setLoginRole(role);
+    setLoginName(actor);
+    setLoginError(null);
+    setIsLoggingIn(true);
+    const res = await loginAdmin(role, actor, "ECAMEENA-2026", loginMfaCode.trim() || undefined);
+    setIsLoggingIn(false);
+    if (!res.ok) {
+      setLoginError(
+        res.error ||
+          "Custom ADMIN_PASSCODE / MFA is enabled on this server. Enter the configured passcode above to sign in."
+      );
+      return;
+    }
+    const targetPanel = getDefaultPanelForRole(role);
+    setActivePanel(targetPanel);
+    setActiveTab(getPreferredTabForRole(role));
+    notify(`Presentation Showcase: Logged in as ${actor} (${role}).`);
   };
 
   if (sessionLoaded && session?.kind !== "admin") {
     return (
-      <div className="min-h-screen bg-ivory-soft text-navy py-14 px-4">
-        <div className="max-w-lg mx-auto card-ivory rounded-2xl border-2 border-gold shadow-xl overflow-hidden">
+      <div className="min-h-screen bg-ivory-soft text-navy py-12 px-4">
+        <div className="max-w-2xl mx-auto card-ivory rounded-2xl border-2 border-gold shadow-xl overflow-hidden">
           <div className="bg-navy text-ivory p-6 border-b-4 border-gold">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-gold">
               <Lock className="w-3.5 h-3.5" />
@@ -1274,6 +1322,36 @@ export default function AdminPortalPage() {
             >
               {isLoggingIn ? "Verifying Credentials..." : "Sign In to Admin ERP"}
             </button>
+
+            <div className="pt-4 border-t border-navy/15 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-gold-deep">
+                  1-Click Showcase Login (All {allRoles.length} Roles)
+                </span>
+                <span className="text-[10px] font-mono text-navy/60 bg-ivory-soft px-2 py-0.5 rounded border border-navy/15">
+                  Passcode: ECAMEENA-2026
+                </span>
+              </div>
+              <p className="text-[11px] text-navy/70 leading-relaxed">
+                Click any officer or committee role below to jump straight into its RBAC-scoped CRM dashboard for presentation:
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                {allRoles.map((role) => (
+                  <button
+                    key={role}
+                    type="button"
+                    disabled={isLoggingIn}
+                    onClick={() => void handleQuickDemoRoleLogin(role)}
+                    className="text-left px-3 py-2 rounded-lg border border-navy/20 bg-ivory-soft hover:border-gold hover:bg-navy hover:text-ivory transition-colors cursor-pointer disabled:opacity-60 group"
+                  >
+                    <p className="text-xs font-bold leading-tight">{role}</p>
+                    <p className="text-[10px] text-navy/65 group-hover:text-gold mt-0.5">
+                      {ROLE_SHOWCASE_HINTS[role] || "Custom Committee Role"}
+                    </p>
+                  </button>
+                ))}
+              </div>
+            </div>
           </form>
         </div>
       </div>
@@ -1353,6 +1431,31 @@ export default function AdminPortalPage() {
                   {granted ? "✓ " : "— "}
                   {perm.label}
                 </span>
+              );
+            })}
+          </div>
+
+          {/* 1-Click Presentation Role Switcher */}
+          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-ivory/10 text-[11px]">
+            <span className="text-gold font-bold uppercase tracking-wider text-[10px] mr-1">
+              1-Click Role Switch (Showcase):
+            </span>
+            {allRoles.map((role) => {
+              const isCurrent = activeRole === role;
+              return (
+                <button
+                  key={role}
+                  type="button"
+                  disabled={isLoggingIn || isCurrent}
+                  onClick={() => void handleQuickDemoRoleLogin(role)}
+                  className={`px-2.5 py-1 rounded-md font-semibold border transition-colors cursor-pointer ${
+                    isCurrent
+                      ? "bg-gold text-navy border-gold"
+                      : "bg-navy-deep text-ivory/80 border-ivory/20 hover:border-gold hover:text-gold"
+                  }`}
+                >
+                  {role}
+                </button>
               );
             })}
           </div>
