@@ -1,14 +1,19 @@
 import { createAgentUIStreamResponse } from "ai";
-import { sahayakAgent } from "@/lib/ai/sahayak-agent";
+import { createSahayakAgent } from "@/lib/ai/sahayak-agent";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { verifySameOrigin } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-function hasGatewayCredentials(): boolean {
+function hasAiCredentials(): boolean {
   return Boolean(
-    process.env.AI_GATEWAY_API_KEY?.trim() || process.env.VERCEL_OIDC_TOKEN?.trim()
+    process.env.AI_GATEWAY_API_KEY?.trim() ||
+      process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim() ||
+      process.env.GEMINI_API_KEY?.trim() ||
+      process.env.OPENAI_API_KEY?.trim() ||
+      process.env.OLLAMA_API_KEY?.trim() ||
+      process.env.VERCEL_OIDC_TOKEN?.trim()
   );
 }
 
@@ -25,12 +30,12 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!hasGatewayCredentials()) {
+  if (!hasAiCredentials()) {
     return Response.json(
       {
         error:
-          "AI Gateway credentials are not configured. Set AI_GATEWAY_API_KEY locally or enable Vercel OIDC in production.",
-        code: "AI_GATEWAY_AUTH_MISSING",
+          "AI credentials are not configured. Set GOOGLE_GENERATIVE_AI_API_KEY, GEMINI_API_KEY, OPENAI_API_KEY, OLLAMA_API_KEY, or AI_GATEWAY_API_KEY locally, or enable Vercel OIDC in production.",
+        code: "AI_AUTH_MISSING",
       },
       { status: 503 }
     );
@@ -44,13 +49,16 @@ export async function POST(request: Request) {
   }
 
   const messages = (body as { messages?: unknown })?.messages;
-  if (!Array.isArray(messages)) {
-    return Response.json({ error: "Request body must include a messages array." }, { status: 400 });
+  if (!Array.isArray(messages) || messages.length === 0) {
+    return Response.json(
+      { error: "Request body must include a non-empty messages array." },
+      { status: 400 }
+    );
   }
 
   try {
     return await createAgentUIStreamResponse({
-      agent: sahayakAgent,
+      agent: createSahayakAgent(),
       uiMessages: messages,
       abortSignal: request.signal,
     });

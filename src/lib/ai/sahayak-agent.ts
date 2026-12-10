@@ -1,8 +1,66 @@
 import { ToolLoopAgent, tool, isStepCount, type InferAgentUIMessage } from "ai";
+import { createGoogleGenerativeAI } from "@ai-sdk/google";
+import { createOpenAI, openai } from "@ai-sdk/openai";
 import { z } from "zod";
 import { readDatabase } from "@/lib/store";
 
 const DEFAULT_GATEWAY_MODEL = process.env.AI_GATEWAY_MODEL || "google/gemini-3.5-flash";
+const DEFAULT_GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+const DEFAULT_OPENAI_MODEL = process.env.OPENAI_MODEL || "gpt-4o-mini";
+const DEFAULT_OLLAMA_MODEL = process.env.OLLAMA_MODEL || "gpt-oss:120b";
+const DEFAULT_OLLAMA_BASE_URL = process.env.OLLAMA_BASE_URL || "https://ollama.com/v1";
+
+function getGeminiKey(): string {
+  return (
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim() ||
+    process.env.GEMINI_API_KEY?.trim() ||
+    ""
+  );
+}
+
+export function resolveSahayakModel() {
+  const preferred = process.env.AI_PROVIDER?.trim().toLowerCase();
+  const geminiKey = getGeminiKey();
+  const ollamaKey = process.env.OLLAMA_API_KEY?.trim() || "";
+  const openaiKey = process.env.OPENAI_API_KEY?.trim() || "";
+  const gatewayKey = process.env.AI_GATEWAY_API_KEY?.trim() || "";
+  const oidcToken = process.env.VERCEL_OIDC_TOKEN?.trim() || "";
+
+  if (preferred === "ollama" && ollamaKey) {
+    return createOpenAI({ baseURL: DEFAULT_OLLAMA_BASE_URL, apiKey: ollamaKey }).chat(
+      DEFAULT_OLLAMA_MODEL
+    );
+  }
+  if (preferred === "openai" && openaiKey) {
+    return openai(DEFAULT_OPENAI_MODEL);
+  }
+  if (preferred === "gateway" && (gatewayKey || oidcToken)) {
+    return DEFAULT_GATEWAY_MODEL;
+  }
+  if (preferred === "gemini" && geminiKey) {
+    return createGoogleGenerativeAI({ apiKey: geminiKey })(DEFAULT_GEMINI_MODEL);
+  }
+
+  // Default priority: explicit AI Gateway -> verified Gemini -> OpenAI -> Ollama -> Vercel OIDC
+  if (gatewayKey) {
+    return DEFAULT_GATEWAY_MODEL;
+  }
+  if (geminiKey) {
+    return createGoogleGenerativeAI({ apiKey: geminiKey })(DEFAULT_GEMINI_MODEL);
+  }
+  if (openaiKey) {
+    return openai(DEFAULT_OPENAI_MODEL);
+  }
+  if (ollamaKey) {
+    return createOpenAI({ baseURL: DEFAULT_OLLAMA_BASE_URL, apiKey: ollamaKey }).chat(
+      DEFAULT_OLLAMA_MODEL
+    );
+  }
+  if (oidcToken) {
+    return DEFAULT_GATEWAY_MODEL;
+  }
+  return DEFAULT_GATEWAY_MODEL;
+}
 
 export const sahayakTools = {
   searchScholarships: tool({
@@ -280,18 +338,24 @@ export const sahayakTools = {
   }),
 };
 
-export const sahayakAgent = new ToolLoopAgent({
-  model: DEFAULT_GATEWAY_MODEL,
-  instructions: `You are "Association Sahayak", the official AI career, scholarship, and community assistant for GT ECA Meena Educational & Welfare Association (SANGAM-2026 platform).
+const SAHAYAK_INSTRUCTIONS = `You are "Association Sahayak", the official AI career, scholarship, and community assistant for GT ECA Meena Educational & Welfare Association (SANGAM-2026 platform).
 
 Guidelines:
 - Help students and graduates with internships, PSU/Govt & private jobs, alumni referrals, interview/GATE/RAS preparation, scholarship eligibility matching, confidential welfare aid, and final-year startup/product pitches.
 - Always call the relevant tool(s) before stating scholarship amounts, eligibility rules, member verification status, mentor availability, job/internship openings, startup pitches, or fund totals.
 - Never expose private personal phone numbers, email addresses, passwords, or family income figures.
 - Direct users to the exact portal path when helpful (/education, /welfare, /community#pitches, /opportunities, /donate, /portal/member, /portal/admin, /verify).
-- Keep answers concise, encouraging, accurate, and actionable.`,
-  tools: sahayakTools,
-  stopWhen: isStepCount(6),
-});
+- Keep answers concise, encouraging, accurate, and actionable.`;
+
+export function createSahayakAgent() {
+  return new ToolLoopAgent({
+    model: resolveSahayakModel(),
+    instructions: SAHAYAK_INSTRUCTIONS,
+    tools: sahayakTools,
+    stopWhen: isStepCount(6),
+  });
+}
+
+export const sahayakAgent = createSahayakAgent();
 
 export type SahayakUIMessage = InferAgentUIMessage<typeof sahayakAgent>;

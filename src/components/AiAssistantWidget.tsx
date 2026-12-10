@@ -180,10 +180,35 @@ export function AiAssistantWidget() {
         })
       );
 
+      let hasAssistantText = false;
       for await (const streamedMsg of readUIMessageStream<SahayakUIMessage>({
         stream: chunkStream,
       })) {
+        if (
+          streamedMsg.parts.some(
+            (p) => p.type === "text" && typeof p.text === "string" && p.text.trim().length > 0
+          )
+        ) {
+          hasAssistantText = true;
+        }
         setMessages([...nextHistory, { ...streamedMsg, id: assistantId }]);
+      }
+
+      if (!hasAssistantText) {
+        setAgentMode("offline");
+        const offline = replyOffline(trimmed);
+        setFallbackLinks((prev) => ({
+          ...prev,
+          [assistantId]: { linkHref: offline.linkHref, linkLabel: offline.linkLabel },
+        }));
+        setMessages([
+          ...nextHistory,
+          {
+            id: assistantId,
+            role: "assistant",
+            parts: [{ type: "text", text: offline.text }],
+          },
+        ]);
       }
     } catch (err) {
       if ((err as { name?: string })?.name === "AbortError") {
