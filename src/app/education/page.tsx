@@ -203,7 +203,7 @@ export default function EducationPage() {
     db.scholarships[0]?.id ?? "SCH-MERIT-2026"
   );
   const [studentName, setStudentName] = useState<string>("Rohitash Meena");
-  const [memberId, setMemberId] = useState<string>(activeMemberId || "ECAM-2026-0108");
+  const [memberId, setMemberId] = useState<string>(activeMemberId || "SGM-2022-0449");
   const [batchOrYear, setBatchOrYear] = useState<string>("2027 (3rd Year CSE)");
   const [appPercentage, setAppPercentage] = useState<string>("76");
   const [appIncome, setAppIncome] = useState<string>("280000");
@@ -1183,7 +1183,7 @@ export default function EducationPage() {
                       required
                       value={memberId}
                       onChange={(e) => setMemberId(e.target.value)}
-                      placeholder="e.g. ECAM-2026-0108"
+                      placeholder="e.g. SGM-2022-0449"
                       className="w-full px-3.5 py-2.5 rounded-lg bg-ivory-soft border border-navy/25 text-navy text-sm font-mono focus:outline-none focus:border-gold"
                     />
                   </div>

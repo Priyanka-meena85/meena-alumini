@@ -63,7 +63,7 @@ export const UI_COPY: Record<
     impact: {
       title: "Verified Community & Educational Impact",
       disclaimer:
-        "Illustrative baseline figures shown for platform demonstration. Live verified figures sync directly from approved association records.",
+        "Live verified figures synced directly from official association records.",
       studentsSupported: "Students Supported",
       scholarshipsAwarded: "Scholarships Awarded",
       mentorshipSessions: "Mentorship Sessions",
@@ -98,7 +98,7 @@ export const UI_COPY: Record<
     impact: {
       title: "सत्यापित शैक्षिक एवं सामाजिक प्रभाव",
       disclaimer:
-        "प्लेटफ़ॉर्म प्रदर्शन हेतु सांकेतिक आंकड़े। सत्यापित वास्तविक आंकड़े अनुमोदित संघ अभिलेखों से स्वतः सिंक होते हैं।",
+        "संघ के आधिकारिक अभिलेखों से सीधे सिंक किए गए वास्तविक आंकड़े।",
       studentsSupported: "सहायता प्राप्त छात्र",
       scholarshipsAwarded: "वितरित छात्रवृत्ति",
       mentorshipSessions: "मेंटरशिप सत्र",

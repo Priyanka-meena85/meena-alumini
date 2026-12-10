@@ -4,9 +4,16 @@ import {
   attachSessionCookie,
   AuthSession,
   getSessionFromRequest,
+  hashPasswordScrypt,
 } from "@/lib/auth";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { sanitizeDatabaseForViewer } from "@/lib/sanitize";
+import {
+  getStrictCorsHeaders,
+  isSafeExternalUrl,
+  sanitizePayloadStrings,
+  verifySameOrigin,
+} from "@/lib/security";
 import {
   appendAuditLog,
   getStorageMode,
@@ -23,29 +30,74 @@ import { computeProfileCompletion } from "@/lib/seed-data";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-function storageHeaders(): Record<string, string> {
+function storageHeaders(req?: NextRequest, db?: PlatformDatabase): Record<string, string> {
   return {
     "Cache-Control": "no-store, max-age=0",
+    "X-Robots-Tag": "noindex",
     "X-Platform-Storage": getStorageMode(),
+    ...(db ? { "X-DB-Version": String(db.dbVersion ?? 1), "X-Member-Count": String(db.members.length) } : {}),
+    ...(req ? getStrictCorsHeaders(req) : {}),
   };
 }
 
 async function commitDb(
   db: PlatformDatabase,
   session: AuthSession | null,
-  extra: Record<string, unknown> = {}
+  extra: Record<string, unknown> = {},
+  req?: NextRequest
 ) {
   await writeDatabase(db);
+  const sanitized = sanitizeDatabaseForViewer(db, session);
   return NextResponse.json(
-    { ok: true, ...extra, db: sanitizeDatabaseForViewer(db, session) },
-    { headers: storageHeaders() }
+    { ok: true, ...extra, db: sanitized },
+    { headers: storageHeaders(req, db) }
   );
 }
 
 export async function GET(req: NextRequest) {
   const session = getSessionFromRequest(req);
   const db = await readDatabase();
-  return NextResponse.json(sanitizeDatabaseForViewer(db, session), { headers: storageHeaders() });
+  const sanitized = sanitizeDatabaseForViewer(db, session);
+
+  const view = req.nextUrl.searchParams.get("view");
+  if (view === "directory") {
+    const page = Math.max(1, Number(req.nextUrl.searchParams.get("page") || "1") || 1);
+    const limit = Math.min(100, Math.max(1, Number(req.nextUrl.searchParams.get("limit") || "24") || 24));
+    const q = (req.nextUrl.searchParams.get("q") || "").trim().toLowerCase();
+    const batch = (req.nextUrl.searchParams.get("batch") || "All").trim();
+
+    const filtered = sanitized.members.filter((m) => {
+      if (batch !== "All" && m.batchYear !== batch && m.passingYear !== batch && m.admissionYear !== batch) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        m.fullName.toLowerCase().includes(q) ||
+        m.department.toLowerCase().includes(q) ||
+        m.city.toLowerCase().includes(q) ||
+        (m.address || "").toLowerCase().includes(q) ||
+        m.id.toLowerCase().includes(q)
+      );
+    });
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const safePage = Math.min(page, totalPages);
+    const items = filtered.slice((safePage - 1) * limit, safePage * limit);
+
+    return NextResponse.json(
+      {
+        items,
+        page: safePage,
+        limit,
+        total,
+        totalPages,
+        dbVersion: db.dbVersion ?? 1,
+      },
+      { headers: storageHeaders(req, db) }
+    );
+  }
+
+  return NextResponse.json(sanitized, { headers: storageHeaders(req, db) });
 }
 
 function normalizePhone(phone: string): string {
@@ -67,6 +119,7 @@ const memberInputShape = z.object({
   dateOfBirth: z.string().optional(),
   email: z.string().email().or(z.literal("")).default(""),
   phone: z.string().min(8).or(z.literal("")).default(""),
+  password: z.string().min(6).max(120).optional(),
   mobileVerified: z.boolean().default(true),
   emailVerified: z.boolean().default(false),
   college: z.string().default("GT ECA Meena Educational & Welfare Association"),
@@ -76,6 +129,8 @@ const memberInputShape = z.object({
   department: z.string().min(2),
   degree: z.string().default("B.Tech"),
   qualification: z.string().min(2),
+  academicPercentage: z.number().min(0).max(100).optional(),
+  familyIncomeInr: z.number().min(0).optional(),
   occupation: z.string().default("Member"),
   organization: z.string().default("GT ECA Meena Association"),
   designation: z.string().default("Member"),
@@ -327,6 +382,65 @@ const submitAchievementSchema = z.object({
   }),
 });
 
+const createPitchSchema = z.object({
+  action: z.literal("create_pitch"),
+  payload: z.object({
+    authorId: z.string().min(2),
+    authorName: z.string().min(2),
+    authorBatch: z.string().min(2),
+    authorRole: z.enum(["Student", "Freelancer", "Final-Year Founder", "Alumni"]),
+    title: z.string().min(4).max(140),
+    category: z.enum(["Product Pitch", "Final-Year Startup", "Freelance Service", "Research / Prototype"]),
+    askType: z.enum(["Mentorship", "Seed Grant / Funding", "Hire / Freelance Order", "Beta Testers / Incubation"]),
+    fundingGoalInr: z.number().min(0).optional(),
+    demoUrl: z.string().optional(),
+    summary: z.string().min(15).max(1200),
+    tags: z.array(z.string()).default([]),
+    selectionCriteria: z
+      .object({
+        teamReadinessScore: z.number().min(0).max(20),
+        communityImpactScore: z.number().min(0).max(25),
+        prototypeMvpScore: z.number().min(0).max(25),
+        technicalFeasibilityScore: z.number().min(0).max(15),
+        sustainabilityAskScore: z.number().min(0).max(15),
+      })
+      .optional(),
+  }),
+});
+
+const likePitchSchema = z.object({
+  action: z.literal("like_pitch"),
+  payload: z.object({
+    pitchId: z.string().min(2),
+  }),
+});
+
+const commentPitchSchema = z.object({
+  action: z.literal("comment_pitch"),
+  payload: z.object({
+    pitchId: z.string().min(2),
+    text: z.string().min(2).max(600),
+  }),
+});
+
+const supportPitchSchema = z.object({
+  action: z.literal("support_pitch"),
+  payload: z.object({
+    pitchId: z.string().min(2),
+    actionType: z.enum(["Support & Mentor", "Fund / Sponsor", "Get / Hire Product"]),
+    amountInr: z.number().min(0).optional(),
+    note: z.string().min(4).max(500),
+  }),
+});
+
+const adminShortlistPitchSchema = z.object({
+  action: z.literal("admin_shortlist_pitch"),
+  payload: z.object({
+    pitchId: z.string().min(2),
+    selectionStatus: z.enum(["Open", "Shortlisted", "Supported", "Acquired / Hired"]),
+  }),
+});
+
 const adminActionSchema = z.object({
   action: z.literal("admin_update"),
   payload: z.object({
@@ -357,11 +471,19 @@ const actionUnion = z.discriminatedUnion("action", [
   registerEventSchema,
   postOpportunitySchema,
   submitAchievementSchema,
+  createPitchSchema,
+  likePitchSchema,
+  commentPitchSchema,
+  supportPitchSchema,
+  adminShortlistPitchSchema,
   adminActionSchema,
 ]);
 
 export async function POST(req: NextRequest) {
   try {
+    const csrf = verifySameOrigin(req);
+    if (!csrf.ok) return csrf.res;
+
     const ip = getClientIp(req);
     const rl = checkRateLimit(`platform:${ip}`, 60, 60 * 1000);
     if (!rl.allowed) {
@@ -387,7 +509,22 @@ export async function POST(req: NextRequest) {
       storageMode === "ephemeral" && rawBody.clientDb && typeof rawBody.clientDb === "object"
         ? hydrateDatabase(rawBody.clientDb)
         : await readDatabase();
-    const data = parsed.data;
+    const data = sanitizePayloadStrings(parsed.data);
+
+    if ("linkedinUrl" in data.payload && !isSafeExternalUrl(data.payload.linkedinUrl)) {
+      return NextResponse.json({ error: "Unsafe or invalid external URL." }, { status: 400 });
+    }
+    if ("demoUrl" in data.payload && !isSafeExternalUrl(data.payload.demoUrl)) {
+      return NextResponse.json({ error: "Unsafe or invalid demo URL." }, { status: 400 });
+    }
+    if (
+      data.action === "admin_edit_member" ||
+      data.action === "member_update_self"
+    ) {
+      if (!isSafeExternalUrl(data.payload.updates.linkedinUrl)) {
+        return NextResponse.json({ error: "Unsafe or invalid LinkedIn URL." }, { status: 400 });
+      }
+    }
 
     const requireAdmin = (): { ok: true; actorRole: AdminRole; actorName: string } | { ok: false; res: NextResponse } => {
       if (!session || session.kind !== "admin") {
@@ -424,11 +561,13 @@ export async function POST(req: NextRequest) {
           );
         }
         const passing = data.payload.passingYear || data.payload.batchYear;
+        const { password: rawPassword, ...restPayload } = data.payload;
         const newMember: Member = {
-          ...data.payload,
+          ...restPayload,
           id: nextMemberId(db),
           passingYear: passing,
           batchYear: passing,
+          passwordHash: rawPassword ? hashPasswordScrypt(rawPassword) : undefined,
           status: "Approved",
           joinedDate: new Date().toISOString().slice(0, 10),
           profileCompletion: 0,
@@ -834,6 +973,9 @@ export async function POST(req: NextRequest) {
       }
 
       case "apply_scholarship": {
+        if (session?.kind === "member" && session.memberId !== data.payload.memberId) {
+          return NextResponse.json({ error: "Cannot submit scholarship application for another member." }, { status: 403 });
+        }
         const sch = db.scholarships.find((s) => s.id === data.payload.scholarshipId);
         if (!sch) {
           return NextResponse.json({ error: "Scholarship not found" }, { status: 404 });
@@ -859,6 +1001,9 @@ export async function POST(req: NextRequest) {
       }
 
       case "submit_welfare": {
+        if (session?.kind === "member" && session.memberId !== data.payload.memberId) {
+          return NextResponse.json({ error: "Cannot submit welfare request for another member." }, { status: 403 });
+        }
         const suffix = (db.welfareRequests.length + 125).toString();
         const reqItem = {
           id: `WLF-2026-${suffix}`,
@@ -951,6 +1096,141 @@ export async function POST(req: NextRequest) {
         };
         db.news.unshift(item);
         return commitDb(db, session, { newsItem: item });
+      }
+
+      case "create_pitch": {
+        if (!session) {
+          return NextResponse.json(
+            { error: "Please Sign In as a Student, Freelancer, or Alumni to publish a pitch." },
+            { status: 401 }
+          );
+        }
+        if (session.kind === "member" && session.memberId !== data.payload.authorId) {
+          return NextResponse.json({ error: "Cannot publish a pitch under another member's ID." }, { status: 403 });
+        }
+        const c = data.payload.selectionCriteria;
+        const startupScore = c
+          ? c.teamReadinessScore +
+            c.communityImpactScore +
+            c.prototypeMvpScore +
+            c.technicalFeasibilityScore +
+            c.sustainabilityAskScore
+          : undefined;
+        const pitch = {
+          id: `PCH-2026-${(db.pitches.length + 101).toString()}`,
+          authorId: data.payload.authorId,
+          authorName: data.payload.authorName,
+          authorBatch: data.payload.authorBatch,
+          authorRole: data.payload.authorRole,
+          title: data.payload.title,
+          category: data.payload.category,
+          askType: data.payload.askType,
+          fundingGoalInr: data.payload.fundingGoalInr,
+          demoUrl: data.payload.demoUrl,
+          summary: data.payload.summary,
+          tags: data.payload.tags.slice(0, 6),
+          startupScore,
+          selectionCriteria: c,
+          selectionStatus: (startupScore && startupScore >= 70 ? "Shortlisted" : "Open") as
+            | "Open"
+            | "Shortlisted",
+          likesCount: 0,
+          likedByIds: [],
+          comments: [],
+          endorsements: [],
+          createdAt: new Date().toISOString().slice(0, 10),
+        };
+        db.pitches.unshift(pitch);
+        return commitDb(db, session, { pitch }, req);
+      }
+
+      case "like_pitch": {
+        if (!session) {
+          return NextResponse.json({ error: "Please Sign In to like or bookmark pitches." }, { status: 401 });
+        }
+        const pitch = db.pitches.find((p) => p.id === data.payload.pitchId);
+        if (!pitch) return NextResponse.json({ error: "Pitch post not found." }, { status: 404 });
+        const actorKey = session.kind === "member" ? session.memberId : `admin:${session.actorName}`;
+        const already = pitch.likedByIds.includes(actorKey);
+        if (already) {
+          pitch.likedByIds = pitch.likedByIds.filter((id) => id !== actorKey);
+        } else {
+          pitch.likedByIds.push(actorKey);
+        }
+        pitch.likesCount = pitch.likedByIds.length;
+        return commitDb(db, session, { pitch }, req);
+      }
+
+      case "comment_pitch": {
+        if (!session) {
+          return NextResponse.json({ error: "Please Sign In to comment on pitches." }, { status: 401 });
+        }
+        const pitch = db.pitches.find((p) => p.id === data.payload.pitchId);
+        if (!pitch) return NextResponse.json({ error: "Pitch post not found." }, { status: 404 });
+        const comment = {
+          id: `CMT-${Date.now().toString().slice(-5)}`,
+          authorId: session.kind === "member" ? session.memberId : session.role,
+          authorName: session.kind === "member" ? session.fullName : session.actorName,
+          authorRole: session.kind === "member" ? "Member" : `${session.role} (Association)`,
+          text: data.payload.text,
+          createdAt: nowIstString(),
+        };
+        pitch.comments.push(comment);
+        return commitDb(db, session, { pitch }, req);
+      }
+
+      case "support_pitch": {
+        if (!session) {
+          return NextResponse.json(
+            { error: "Please Sign In as an Alumni or Association Officer to proceed with support." },
+            { status: 401 }
+          );
+        }
+        const pitch = db.pitches.find((p) => p.id === data.payload.pitchId);
+        if (!pitch) return NextResponse.json({ error: "Pitch post not found." }, { status: 404 });
+        const supporterMember =
+          session.kind === "member" ? db.members.find((m) => m.id === session.memberId) : null;
+        const endorsement = {
+          id: `END-${Date.now().toString().slice(-5)}`,
+          supporterId: session.kind === "member" ? session.memberId : session.role,
+          supporterName: session.kind === "member" ? session.fullName : session.actorName,
+          supporterBatch:
+            session.kind === "member"
+              ? `Batch ${supporterMember?.batchYear || "2026"}`
+              : session.role,
+          supporterType: (session.kind === "admin" ? "Association" : "Alumni") as "Alumni" | "Association",
+          actionType: data.payload.actionType,
+          amountInr: data.payload.amountInr,
+          note: data.payload.note,
+          createdAt: nowIstString(),
+        };
+        pitch.endorsements.unshift(endorsement);
+        pitch.selectionStatus =
+          data.payload.actionType === "Get / Hire Product" ? "Acquired / Hired" : "Supported";
+        pushNotification(
+          db,
+          pitch.authorId,
+          `New ${endorsement.supporterType} Support on "${pitch.title}"`,
+          `${endorsement.supporterName} chose "${data.payload.actionType}": ${data.payload.note}`,
+          "In-App"
+        );
+        return commitDb(db, session, { pitch }, req);
+      }
+
+      case "admin_shortlist_pitch": {
+        const auth = requireAdmin();
+        if (!auth.ok) return auth.res;
+        const pitch = db.pitches.find((p) => p.id === data.payload.pitchId);
+        if (!pitch) return NextResponse.json({ error: "Pitch post not found." }, { status: 404 });
+        pitch.selectionStatus = data.payload.selectionStatus;
+        appendAuditLog(
+          db,
+          auth.actorName,
+          auth.actorRole,
+          `Updated pitch ${pitch.id} status to ${data.payload.selectionStatus}`,
+          pitch.authorId
+        );
+        return commitDb(db, session, { pitch }, req);
       }
 
       case "admin_update": {

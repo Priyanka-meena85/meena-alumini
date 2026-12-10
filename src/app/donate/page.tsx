@@ -201,10 +201,10 @@ export default function DonatePage() {
             </p>
           </div>
           <Link
-            href="/verify/ECAM%2F2026%2F0501"
+            href="/verify"
             className="text-xs font-bold text-navy hover:text-gold-deep underline underline-offset-4 shrink-0 inline-flex items-center gap-1"
           >
-            Sample Receipt Verification <ExternalLink className="w-3.5 h-3.5" />
+            Verify Official Receipt <ExternalLink className="w-3.5 h-3.5" />
           </Link>
         </div>
 

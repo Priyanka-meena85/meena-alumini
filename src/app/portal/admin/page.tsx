@@ -75,12 +75,12 @@ type AdminSectionTab =
 const PAGE_SIZE = 6;
 
 const ROLE_DEFAULT_ACTORS: Record<string, string> = {
-  "Super Admin": "Dr. Rajendra Prasad Meena (Root)",
-  President: "Dr. Rajendra Prasad Meena",
-  "Vice President": "Vikram Singh Meena, RAS",
-  "General Secretary": "Er. Mahesh Kumar Meena",
+  "Super Admin": "Super Admin Officer",
+  President: "President Desk",
+  "Vice President": "Vice President Desk",
+  "General Secretary": "General Secretary Desk",
   Treasurer: "CA & Finance Desk",
-  "Education Committee": "Ankita Meena (Education Chair)",
+  "Education Committee": "Education Committee Chair",
   "Welfare Committee": "Welfare Committee Officer",
   "Event Coordinator": "Event Coordination Desk",
   "Membership Coordinator": "Membership Registry Desk",
@@ -224,11 +224,12 @@ function formatInr(amount: number): string {
 }
 
 function escapeCsvCell(val: string | number | boolean | undefined): string {
-  const s = String(val ?? "");
-  if (s.includes(",") || s.includes('"') || s.includes("\n")) {
-    return `"${s.replace(/"/g, '""')}"`;
+  const raw = String(val ?? "").replace(/\u0000/g, "");
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  if (safe.includes(",") || safe.includes('"') || safe.includes("\n")) {
+    return `"${safe.replace(/"/g, '""')}"`;
   }
-  return s;
+  return safe;
 }
 
 function splitCsvLine(line: string): string[] {
@@ -445,6 +446,7 @@ export default function AdminPortalPage() {
   const [loginRole, setLoginRole] = useState<AdminRole>("Super Admin");
   const [loginName, setLoginName] = useState<string>(ROLE_DEFAULT_ACTORS["Super Admin"]);
   const [loginPasscode, setLoginPasscode] = useState("");
+  const [loginMfaCode, setLoginMfaCode] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
 
@@ -965,10 +967,26 @@ export default function AdminPortalPage() {
   const handleCsvFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const extAllowed = /\.(csv|txt)$/i.test(file.name);
+    if (!extAllowed) {
+      notify("Only .csv or .txt files are allowed.");
+      e.target.value = "";
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      notify("CSV upload exceeds 2 MB limit.");
+      e.target.value = "";
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") {
-        setCsvRawText(reader.result);
+        if (reader.result.includes("\u0000")) {
+          notify("Rejected file containing unsafe binary bytes.");
+          return;
+        }
+        const cleaned = reader.result.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "");
+        setCsvRawText(cleaned);
         setImportSummary(null);
       }
     };
@@ -1150,13 +1168,19 @@ export default function AdminPortalPage() {
       return;
     }
     setIsLoggingIn(true);
-    const res = await loginAdmin(loginRole, loginName.trim(), loginPasscode.trim());
+    const res = await loginAdmin(
+      loginRole,
+      loginName.trim(),
+      loginPasscode.trim(),
+      loginMfaCode.trim() || undefined
+    );
     setIsLoggingIn(false);
     if (!res.ok) {
       setLoginError(res.error || "Authentication failed.");
       return;
     }
     setLoginPasscode("");
+    setLoginMfaCode("");
     notify(`Signed in securely as ${loginName.trim()} (${loginRole}).`);
   };
 
@@ -1222,13 +1246,26 @@ export default function AdminPortalPage() {
                 type="password"
                 value={loginPasscode}
                 onChange={(e) => setLoginPasscode(e.target.value)}
-                placeholder="Enter Admin ERP Passcode"
+                placeholder="Enter Officer Passcode"
                 required
                 className="w-full rounded-lg border border-navy/25 bg-ivory px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
               />
               <p className="text-[11px] text-navy/65 mt-1.5">
-                Default demo passcode: <code className="font-mono font-semibold">ECAMEENA-2026</code> (override via <code className="font-mono">ADMIN_PASSCODE</code> env var).
+                Server-enforced via <code className="font-mono">ADMIN_PASSCODE</code> or <code className="font-mono">ADMIN_PASSCODE_HASH</code>.
               </p>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-navy mb-1.5">
+                Officer MFA Code <span className="text-navy/55 font-normal">(required if ADMIN_MFA_CODE is set)</span>
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={loginMfaCode}
+                onChange={(e) => setLoginMfaCode(e.target.value)}
+                placeholder="Optional 6-digit MFA code"
+                className="w-full rounded-lg border border-navy/25 bg-ivory px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+              />
             </div>
             <button
               type="submit"

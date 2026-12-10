@@ -22,6 +22,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { usePlatform } from "@/components/PlatformContext";
+import { CommunityPitchFeed } from "@/components/CommunityPitchFeed";
 import { MemberProfessionGroup, MentorProfile } from "@/lib/types";
 
 const PROFESSION_GROUPS: Array<"All" | MemberProfessionGroup> = [
@@ -260,7 +261,10 @@ export default function CommunityPage() {
           </div>
 
           <div className="mt-8 flex flex-wrap gap-3">
-            <a href="#directory" className="btn-gold px-4 py-2 rounded-md text-xs inline-flex items-center gap-1.5">
+            <a href="#pitches" className="btn-gold px-4 py-2 rounded-md text-xs inline-flex items-center gap-1.5">
+              Pitch Feed &amp; Startups
+            </a>
+            <a href="#directory" className="btn-outline-ivory px-4 py-2 rounded-md text-xs inline-flex items-center gap-1.5">
               Member Directory
             </a>
             <a href="#mentorship" className="btn-outline-ivory px-4 py-2 rounded-md text-xs inline-flex items-center gap-1.5">
@@ -276,6 +280,13 @@ export default function CommunityPage() {
               Manage My Privacy Settings <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
+        </div>
+      </section>
+
+      {/* 0. LinkedIn-Style Community Pitch Feed & Final-Year Startup Selection */}
+      <section id="pitches" className="py-12 bg-ivory-soft border-b border-navy/12">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6">
+          <CommunityPitchFeed />
         </div>
       </section>
 

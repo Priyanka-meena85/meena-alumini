@@ -324,7 +324,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
               </ul>
               <div className="mt-4 pt-4 border-t border-ivory/15">
                 <Link
-                  href="/verify/ECAM-2026-0108"
+                  href="/verify/SGM-2022-0449"
                   className="inline-flex items-center gap-2 text-xs font-semibold text-gold hover:underline"
                 >
                   Verify a Member ID / Certificate QR →

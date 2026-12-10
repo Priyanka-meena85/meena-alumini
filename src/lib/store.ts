@@ -9,10 +9,17 @@ export type StorageMode = "redis" | "file" | "ephemeral";
 const DATA_DIR = path.join(process.cwd(), "data");
 const DB_FILE = path.join(DATA_DIR, "platform-db.json");
 const TMP_DB_FILE = "/tmp/eca-meena-platform-db.json";
-const REDIS_KEY = "ecameena:platform-db:v1";
+
+const LEGACY_REDIS_KEY = "ecameena:platform-db:v1";
+const REDIS_META_KEY = "ecameena:v2:meta";
+const REDIS_SHARD_PREFIX = "ecameena:v2:members:";
+const SHARD_SIZE = 400; // Supports 10,000+ members across ~25 compact Redis shards
+const MEMORY_CACHE_TTL_MS = 4000;
 
 let memoryCache: PlatformDatabase | null = null;
+let memoryCacheAt = 0;
 let detectedReadOnlyFs = false;
+let writeChain: Promise<void> = Promise.resolve();
 
 function getRedisConfig(): { url: string; token: string } | null {
   const url =
@@ -45,7 +52,6 @@ export function hydrateDatabase(rawDb: Partial<PlatformDatabase>): PlatformDatab
   const seed = cloneSeed();
   const baseMembers = Array.isArray(rawDb.members) ? rawDb.members : seed.members;
   const existingIds = new Set(baseMembers.map((m) => m.id));
-  // Ensure newly added SANGAM-2026 directory entries appear in existing persisted DBs
   const missingSeedMembers = seed.members.filter((m) => m.id.startsWith("SGM-") && !existingIds.has(m.id));
   const combinedMembers = [...baseMembers, ...missingSeedMembers];
 
@@ -74,7 +80,9 @@ export function hydrateDatabase(rawDb: Partial<PlatformDatabase>): PlatformDatab
   return {
     ...seed,
     ...rawDb,
+    dbVersion: typeof rawDb.dbVersion === "number" ? rawDb.dbVersion : 1,
     members,
+    pitches: Array.isArray(rawDb.pitches) ? rawDb.pitches : seed.pitches,
     expenses: rawDb.expenses ?? seed.expenses,
     notifications: rawDb.notifications ?? seed.notifications,
     complaints: rawDb.complaints ?? seed.complaints,
@@ -103,22 +111,73 @@ async function redisCommand(
   }
 }
 
+async function readShardedFromRedis(config: { url: string; token: string }): Promise<PlatformDatabase | null> {
+  const metaRes = await redisCommand(config, ["GET", REDIS_META_KEY]);
+  if (metaRes && typeof metaRes.result === "string" && metaRes.result.trim()) {
+    try {
+      const meta = JSON.parse(metaRes.result) as Partial<PlatformDatabase> & { shardCount?: number };
+      const shardCount = typeof meta.shardCount === "number" ? meta.shardCount : 0;
+      let members: Member[] = [];
+      if (shardCount > 0) {
+        const shardKeys = Array.from({ length: shardCount }, (_, i) => `${REDIS_SHARD_PREFIX}${i}`);
+        const shardsRes = await redisCommand(config, ["MGET", ...shardKeys]);
+        if (shardsRes && Array.isArray(shardsRes.result)) {
+          for (const chunk of shardsRes.result) {
+            if (typeof chunk === "string" && chunk.trim()) {
+              members = members.concat(JSON.parse(chunk) as Member[]);
+            }
+          }
+        }
+      }
+      return hydrateDatabase({ ...meta, members });
+    } catch {
+      // Fallback to legacy key below if shard is corrupted
+    }
+  }
+
+  const legacyRes = await redisCommand(config, ["GET", LEGACY_REDIS_KEY]);
+  if (legacyRes && typeof legacyRes.result === "string" && legacyRes.result.trim()) {
+    try {
+      return hydrateDatabase(JSON.parse(legacyRes.result) as Partial<PlatformDatabase>);
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+async function writeShardedToRedis(
+  config: { url: string; token: string },
+  db: PlatformDatabase
+): Promise<void> {
+  const { members, ...metaRest } = db;
+  const shardCount = Math.ceil(members.length / SHARD_SIZE);
+  const kvPairs: string[] = [];
+
+  for (let i = 0; i < shardCount; i += 1) {
+    const slice = members.slice(i * SHARD_SIZE, (i + 1) * SHARD_SIZE);
+    kvPairs.push(`${REDIS_SHARD_PREFIX}${i}`, JSON.stringify(slice));
+  }
+  kvPairs.push(REDIS_META_KEY, JSON.stringify({ ...metaRest, shardCount }));
+  await redisCommand(config, ["MSET", ...kvPairs]);
+}
+
 export async function readDatabase(): Promise<PlatformDatabase> {
   const redis = getRedisConfig();
   if (redis) {
-    const res = await redisCommand(redis, ["GET", REDIS_KEY]);
-    if (res && typeof res.result === "string" && res.result.trim()) {
-      try {
-        const parsed = hydrateDatabase(JSON.parse(res.result) as Partial<PlatformDatabase>);
-        memoryCache = parsed;
-        return parsed;
-      } catch {
-        // Fall through to seed if stored JSON is malformed
-      }
+    if (memoryCache && Date.now() - memoryCacheAt < MEMORY_CACHE_TTL_MS) {
+      return memoryCache;
+    }
+    const loaded = await readShardedFromRedis(redis);
+    if (loaded) {
+      memoryCache = loaded;
+      memoryCacheAt = Date.now();
+      return loaded;
     }
     const initial = memoryCache ?? cloneSeed();
-    await redisCommand(redis, ["SET", REDIS_KEY, JSON.stringify(initial)]);
+    await writeShardedToRedis(redis, initial);
     memoryCache = initial;
+    memoryCacheAt = Date.now();
     return initial;
   }
 
@@ -131,11 +190,13 @@ export async function readDatabase(): Promise<PlatformDatabase> {
         const initial = cloneSeed();
         fs.writeFileSync(DB_FILE, JSON.stringify(initial, null, 2), "utf-8");
         memoryCache = initial;
+        memoryCacheAt = Date.now();
         return initial;
       }
       const raw = fs.readFileSync(DB_FILE, "utf-8");
       const parsed = hydrateDatabase(JSON.parse(raw) as Partial<PlatformDatabase>);
       memoryCache = parsed;
+      memoryCacheAt = Date.now();
       return parsed;
     } catch {
       detectedReadOnlyFs = true;
@@ -151,6 +212,7 @@ export async function readDatabase(): Promise<PlatformDatabase> {
       const raw = fs.readFileSync(TMP_DB_FILE, "utf-8");
       const parsed = hydrateDatabase(JSON.parse(raw) as Partial<PlatformDatabase>);
       memoryCache = parsed;
+      memoryCacheAt = Date.now();
       return parsed;
     }
   } catch {
@@ -158,35 +220,45 @@ export async function readDatabase(): Promise<PlatformDatabase> {
   }
 
   memoryCache = cloneSeed();
+  memoryCacheAt = Date.now();
   return memoryCache;
 }
 
 export async function writeDatabase(db: PlatformDatabase): Promise<void> {
+  db.dbVersion = (db.dbVersion ?? 1) + 1;
   memoryCache = db;
+  memoryCacheAt = Date.now();
 
-  const redis = getRedisConfig();
-  if (redis) {
-    await redisCommand(redis, ["SET", REDIS_KEY, JSON.stringify(db)]);
-    return;
-  }
-
-  if (getStorageMode() === "file") {
-    try {
-      if (!fs.existsSync(DATA_DIR)) {
-        fs.mkdirSync(DATA_DIR, { recursive: true });
-      }
-      fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2), "utf-8");
+  const runPersist = async () => {
+    const redis = getRedisConfig();
+    if (redis) {
+      await writeShardedToRedis(redis, db);
       return;
-    } catch {
-      detectedReadOnlyFs = true;
     }
-  }
 
-  try {
-    fs.writeFileSync(TMP_DB_FILE, JSON.stringify(db, null, 2), "utf-8");
-  } catch {
-    // Fallback gracefully to in-memory cache
-  }
+    if (getStorageMode() === "file") {
+      try {
+        if (!fs.existsSync(DATA_DIR)) {
+          fs.mkdirSync(DATA_DIR, { recursive: true });
+        }
+        const tempFile = `${DB_FILE}.tmp`;
+        fs.writeFileSync(tempFile, JSON.stringify(db, null, 2), "utf-8");
+        fs.renameSync(tempFile, DB_FILE);
+        return;
+      } catch {
+        detectedReadOnlyFs = true;
+      }
+    }
+
+    try {
+      fs.writeFileSync(TMP_DB_FILE, JSON.stringify(db, null, 2), "utf-8");
+    } catch {
+      // Fallback gracefully to in-memory cache
+    }
+  };
+
+  writeChain = writeChain.then(runPersist, runPersist);
+  await writeChain;
 }
 
 export function nowIstString(): string {

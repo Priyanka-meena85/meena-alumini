@@ -59,7 +59,7 @@ export const sahayakTools = {
     description:
       "Verify an official ECA Meena Association Member ID, Scholarship Receipt Code, Event QR Pass, or Donation Receipt while keeping personal contact data private.",
     inputSchema: z.object({
-      code: z.string().min(2).describe("ID or receipt code, e.g. ECAM-2026-0108, RCPT-SCH-301, PASS-CONCLAVE-0108, or ECAM/2026/0501"),
+      code: z.string().min(2).describe("ID or receipt code, e.g. SGM-2022-0449 or SGM-1998-0001"),
     }),
     execute: async ({ code }) => {
       const db = await readDatabase();
@@ -196,6 +196,49 @@ export const sahayakTools = {
     },
   }),
 
+  searchPitchesAndStartups: tool({
+    description:
+      "Search student product pitches, freelance services, and final-year startup submissions in the Community Pitch Feed, including 100-point startup selection criteria details.",
+    inputSchema: z.object({
+      query: z.string().optional().describe("Optional keyword, tag, or category such as startup, freelance, prototype, or mentorship"),
+    }),
+    execute: async ({ query }) => {
+      const db = await readDatabase();
+      const q = (query ?? "").trim().toLowerCase();
+      const matches = (db.pitches ?? [])
+        .filter((p) => {
+          if (!q) return true;
+          return (
+            p.title.toLowerCase().includes(q) ||
+            p.category.toLowerCase().includes(q) ||
+            p.summary.toLowerCase().includes(q) ||
+            p.tags.some((t) => t.toLowerCase().includes(q))
+          );
+        })
+        .slice(0, 8)
+        .map((p) => ({
+          id: p.id,
+          title: p.title,
+          authorName: p.authorName,
+          authorRole: p.authorRole,
+          category: p.category,
+          askType: p.askType,
+          startupScore: p.startupScore,
+          selectionStatus: p.selectionStatus,
+          likesCount: p.likesCount,
+          endorsementsCount: p.endorsements.length,
+        }));
+
+      return {
+        totalPitches: db.pitches?.length ?? 0,
+        matches,
+        selectionRubricSummary:
+          "Final-Year Startups are scored out of 100 points: Team Readiness (20), Community/Market Impact (25), Working Prototype/MVP (25), Technical Feasibility (15), Sustainability & Resource Ask (15). Scores >= 70 auto-qualify for Incubation Shortlist.",
+        feedUrl: "/community#pitches",
+      };
+    },
+  }),
+
   getPlatformOverview: tool({
     description:
       "Retrieve live summary statistics for members, funds collected/utilized, upcoming events, and welfare programs.",
@@ -239,13 +282,14 @@ export const sahayakTools = {
 
 export const sahayakAgent = new ToolLoopAgent({
   model: DEFAULT_GATEWAY_MODEL,
-  instructions: `You are "Association Sahayak", the official AI assistant for GT ECA Meena Educational & Welfare Association (SANGAM-2026 community platform).
+  instructions: `You are "Association Sahayak", the official AI career, scholarship, and community assistant for GT ECA Meena Educational & Welfare Association (SANGAM-2026 platform).
 
 Guidelines:
-- Always call the relevant tool(s) before stating scholarship amounts, eligibility rules, member verification status, mentor availability, job referrals, events, or fund totals.
-- Never expose private personal phone numbers, email addresses, or family income figures.
-- Direct users to the exact portal path when helpful (e.g., /education, /welfare, /community, /opportunities, /donate, /portal/member, /portal/admin, /verify).
-- Keep answers concise, warm, accurate, and well-structured.`,
+- Help students and graduates with internships, PSU/Govt & private jobs, alumni referrals, interview/GATE/RAS preparation, scholarship eligibility matching, confidential welfare aid, and final-year startup/product pitches.
+- Always call the relevant tool(s) before stating scholarship amounts, eligibility rules, member verification status, mentor availability, job/internship openings, startup pitches, or fund totals.
+- Never expose private personal phone numbers, email addresses, passwords, or family income figures.
+- Direct users to the exact portal path when helpful (/education, /welfare, /community#pitches, /opportunities, /donate, /portal/member, /portal/admin, /verify).
+- Keep answers concise, encouraging, accurate, and actionable.`,
   tools: sahayakTools,
   stopWhen: isStepCount(6),
 });

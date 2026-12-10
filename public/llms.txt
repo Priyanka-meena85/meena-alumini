@@ -1,0 +1,17 @@
+# GT ECA Meena Educational & Welfare Association (SANGAM—2026)
+
+> Official community, scholarship, student welfare, mentorship, and verified alumni directory platform for GT ECA Meena Educational & Welfare Association ("Jai Meenesh").
+
+## Core Public Pages
+- [Home](https://meena-alumini.vercel.app/): Platform overview, SANGAM—2026 highlights, FAQ, and quick QR verification.
+- [About & Governance](https://meena-alumini.vercel.app/about): Executive desk, mission, and 11-role committee governance architecture.
+- [Education & Scholarships](https://meena-alumini.vercel.app/education): Merit, Need-Based, and Girls STEM scholarships, Smart Eligibility Finder, and GATE/UPSC/RAS study resources.
+- [Student Welfare & Blood Donors](https://meena-alumini.vercel.app/welfare): Confidential exam fee, hostel, and laptop assistance, Women Empowerment Wing, and voluntary blood donor directory.
+- [SANGAM—2026 Directory & Mentorship](https://meena-alumini.vercel.app/community): Searchable alumni and scholar directory across Batches 1998–2025, 1-on-1 mentorship booking, and alumni ventures showcase.
+- [Careers, Events & Recognition](https://meena-alumini.vercel.app/opportunities): PSU/Govt notifications, referrals, QR event passes, and community honors.
+- [Donate & Fund Audit](https://meena-alumini.vercel.app/donate): Live fund collection vs. utilization ledger and verifiable contribution receipts.
+- [QR Verification Portal](https://meena-alumini.vercel.app/verify): Public verification lookup for Member Digital IDs, Event Passes, Scholarship Grants, and Donation Receipts.
+
+## Self-Service & Directory Guidelines
+- New and existing members can add or update their profile directly via `/portal/member?tab=register` or `/portal/member`.
+- Public API endpoints mask personal contact emails and raw mobile numbers unless authenticated with an authorized session.

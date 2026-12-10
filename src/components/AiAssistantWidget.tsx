@@ -21,6 +21,7 @@ const TOOL_LABELS: Record<string, string> = {
   "tool-searchScholarships": "Checked scholarships",
   "tool-verifyRecord": "Verified registry record",
   "tool-findMentorsAndOpportunities": "Searched mentors & jobs",
+  "tool-searchPitchesAndStartups": "Checked startup pitches",
   "tool-getPlatformOverview": "Loaded live platform stats",
 };
 
@@ -39,7 +40,7 @@ export function AiAssistantWidget() {
       parts: [
         {
           type: "text",
-          text: "Namaste! I am the ECA Meena Association Sahayak powered by Vercel AI SDK. Ask me about open scholarships, student welfare requests, digital QR ID verification, mentors, or upcoming events.",
+          text: "Namaste! I am Association Sahayak. Ask me about internships, jobs & referrals, open scholarships & eligibility, pitching a final-year startup or freelance service, mentors, or QR verification.",
         },
       ],
     },
@@ -48,11 +49,26 @@ export function AiAssistantWidget() {
 
   const replyOffline = (q: string): { text: string; linkHref?: string; linkLabel?: string } => {
     const lower = q.toLowerCase();
+    if (lower.includes("pitch") || lower.includes("startup") || lower.includes("freelance") || lower.includes("criteria")) {
+      const pitchCount = db.pitches?.length ?? 0;
+      return {
+        text: `There are currently ${pitchCount} live pitches in our Community Feed. Students, freelancers, and final-year teams can score their startup against our 100-point rubric (Team 20, Impact 25, MVP 25, Tech 15, Sustainability 15 — 70+ auto-shortlists for incubation) and receive Alumni/Association support.`,
+        linkHref: "/community#pitches",
+        linkLabel: "Open Pitch Feed & Startup Criteria",
+      };
+    }
+    if (lower.includes("intern") || lower.includes("job") || lower.includes("career") || lower.includes("psu") || lower.includes("referral")) {
+      return {
+        text: `Explore ${db.opportunities.length} active career/internship postings and connect with ${db.mentors.length} verified SANGAM—2026 alumni mentors for referrals, GATE/RAS preparation, and technical mock interviews.`,
+        linkHref: "/opportunities",
+        linkLabel: "Explore Internships & Jobs",
+      };
+    }
     if (lower.includes("scholarship") || lower.includes("merit") || lower.includes("eligible") || lower.includes("fee")) {
       return {
-        text: `There are currently ${db.scholarships.length} active scholarship programs (including Merit Excellence ₹25,000 and Sudarshan Need-Based Grant ₹35,000). Use our Smart Eligibility Finder to check your match and apply online.`,
-        linkHref: "/education",
-        linkLabel: "Open Scholarship Finder",
+        text: `There are ${db.scholarships.length} active GT ECA Meena scholarship schemes (₹18,000–₹35,000). Sign in to your Student Portal to see schemes matched to your Academic % and Income automatically, or run our Eligibility Finder.`,
+        linkHref: "/portal/member?panel=student",
+        linkLabel: "Check Eligible Scholarships",
       };
     }
     if (lower.includes("welfare") || lower.includes("laptop") || lower.includes("hostel") || lower.includes("emergency")) {
@@ -198,10 +214,10 @@ export function AiAssistantWidget() {
   };
 
   const quickPrompts = [
-    "Which scholarships are open?",
-    "Verify ID ECAM-2026-0108",
-    "Book a RAS / Tech mentor",
-    "Show live fund & event overview",
+    "Find internships & PSU jobs",
+    "Which scholarships am I eligible for?",
+    "How to pitch a final-year startup?",
+    "Verify ID SGM-2022-0449",
   ];
 
   return (

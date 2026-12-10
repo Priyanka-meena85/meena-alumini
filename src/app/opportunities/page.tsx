@@ -918,7 +918,7 @@ export default function OpportunitiesPage() {
                   type="text"
                   value={attendeeMemberId}
                   onChange={(e) => setAttendeeMemberId(e.target.value)}
-                  placeholder="e.g., ECAM-2026-0108"
+                  placeholder="e.g., SGM-2022-0449"
                   required
                   className="w-full px-3.5 py-2.5 rounded-lg bg-ivory border border-navy/25 text-sm text-navy focus:outline-none focus:border-gold"
                 />

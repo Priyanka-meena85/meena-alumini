@@ -1,12 +1,22 @@
 import { AuthSession } from "./auth";
 import { Member, PlatformDatabase } from "./types";
 
+function stripPasswordHash(m: Member): Member {
+  if (!("passwordHash" in m) || m.passwordHash === undefined) return m;
+  const clone = { ...m };
+  delete clone.passwordHash;
+  return clone;
+}
+
 function maskPublicMember(m: Member): Member {
+  const clean = stripPasswordHash(m);
   return {
-    ...m,
+    ...clean,
     email: "masked@ecameena.org",
     phone: "Verified",
     dateOfBirth: undefined,
+    academicPercentage: undefined,
+    familyIncomeInr: undefined,
     rejectionReason: undefined,
     history: [],
   };
@@ -15,21 +25,24 @@ function maskPublicMember(m: Member): Member {
 /**
  * Redacts private personal contact details, confidential welfare summaries,
  * internal complaints, and admin audit logs unless the caller holds an
- * authorized signed session.
+ * authorized signed session. Always strips password hashes.
  */
 export function sanitizeDatabaseForViewer(
   db: PlatformDatabase,
   session: AuthSession | null
 ): PlatformDatabase {
   if (session?.kind === "admin") {
-    return db;
+    return {
+      ...db,
+      members: db.members.map(stripPasswordHash),
+    };
   }
 
   const memberId = session?.kind === "member" ? session.memberId : null;
 
   const members = db.members
     .filter((m) => (memberId && m.id === memberId) || (m.status === "Approved" && m.privacyPublicDirectory))
-    .map((m) => (memberId && m.id === memberId ? m : maskPublicMember(m)));
+    .map((m) => (memberId && m.id === memberId ? stripPasswordHash(m) : maskPublicMember(m)));
 
   const scholarshipApplications = db.scholarshipApplications
     .filter((s) => (memberId ? s.memberId === memberId : false))

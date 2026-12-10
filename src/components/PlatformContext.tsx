@@ -4,7 +4,7 @@ import React, { createContext, useContext, useEffect, useState, useCallback, use
 import { AdminRole, Language, Member, PlatformDatabase } from "@/lib/types";
 import { SEED_DATABASE } from "@/lib/seed-data";
 
-const LOCAL_STORAGE_DB_KEY = "ecameena_platform_db_v1";
+const LOCAL_STORAGE_DB_KEY = "ecameena_platform_db_v2";
 
 type StorageMode = "redis" | "file" | "ephemeral";
 
@@ -29,8 +29,17 @@ interface PlatformContextValue {
   setActiveMemberId: (id: string) => void;
   refreshDb: () => Promise<void>;
   refreshSession: () => Promise<ClientSession>;
-  loginAdmin: (role: AdminRole, actorName: string, passcode: string) => Promise<{ ok: boolean; error?: string }>;
-  loginMember: (identifier: string, otp: string) => Promise<{ ok: boolean; error?: string }>;
+  loginAdmin: (
+    role: AdminRole,
+    actorName: string,
+    passcode: string,
+    mfaCode?: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+  loginMember: (
+    identifier: string,
+    secretOrOpts: string | { password?: string; otp?: string; newPassword?: string }
+  ) => Promise<{ ok: boolean; error?: string }>;
+  signupMember: (payload: Record<string, unknown>) => Promise<{ ok: boolean; error?: string; member?: Member }>;
   logout: () => Promise<void>;
   mutatePlatform: (action: string, payload: Record<string, unknown>) => Promise<{ ok: boolean; data?: Record<string, unknown>; error?: string }>;
   notify: (text: string) => void;
@@ -78,7 +87,11 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<ClientSession>(null);
   const [sessionLoaded, setSessionLoaded] = useState(false);
   const [language, setLanguage] = useState<Language>("en");
-  const [activeMemberId, setActiveMemberId] = useState<string>("ECAM-2026-0108");
+  const [activeMemberId, setActiveMemberId] = useState<string>(
+    SEED_DATABASE.members.find((m) => m.id === "SGM-2022-0449")?.id ??
+      SEED_DATABASE.members[0]?.id ??
+      "SGM-1998-0001"
+  );
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const dbRef = useRef<PlatformDatabase>(SEED_DATABASE);
@@ -166,12 +179,12 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
   }, [refreshDb, refreshSession]);
 
   const loginAdmin = useCallback(
-    async (role: AdminRole, actorName: string, passcode: string) => {
+    async (role: AdminRole, actorName: string, passcode: string, mfaCode?: string) => {
       try {
         const res = await fetch("/api/auth/session", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ mode: "admin_login", role, actorName, passcode }),
+          body: JSON.stringify({ mode: "admin_login", role, actorName, passcode, mfaCode }),
         });
         const json = (await res.json()) as { ok?: boolean; error?: string; session?: ClientSession };
         if (!res.ok || !json.ok) {
@@ -190,16 +203,23 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
   );
 
   const loginMember = useCallback(
-    async (identifier: string, otp: string) => {
+    async (
+      identifier: string,
+      secretOrOpts: string | { password?: string; otp?: string; newPassword?: string }
+    ) => {
       try {
+        const bodyPayload =
+          typeof secretOrOpts === "string"
+            ? { mode: "member_login", identifier, otp: secretOrOpts }
+            : { mode: "member_login", identifier, ...secretOrOpts };
         const res = await fetch("/api/auth/session", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ mode: "member_login", identifier, otp }),
+          body: JSON.stringify(bodyPayload),
         });
         const json = (await res.json()) as { ok?: boolean; error?: string; session?: ClientSession };
         if (!res.ok || !json.ok) {
-          return { ok: false, error: json.error || "OTP verification failed." };
+          return { ok: false, error: json.error || "Sign-in failed." };
         }
         const nextSession = json.session ?? null;
         setSession(nextSession);
@@ -210,10 +230,46 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         await refreshDb(nextSession);
         return { ok: true };
       } catch {
-        return { ok: false, error: "Network error during verification." };
+        return { ok: false, error: "Network error during sign-in." };
       }
     },
     [refreshDb]
+  );
+
+  const signupMember = useCallback(
+    async (payload: Record<string, unknown>) => {
+      try {
+        const res = await fetch("/api/auth/session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mode: "member_signup", ...payload }),
+        });
+        const json = (await res.json()) as {
+          ok?: boolean;
+          error?: string;
+          session?: ClientSession;
+          member?: Member;
+          db?: PlatformDatabase;
+        };
+        if (!res.ok || !json.ok) {
+          return { ok: false, error: json.error || "Account creation failed." };
+        }
+        if (json.db) {
+          hasMutatedLocalRef.current = true;
+          applyDb(json.db, undefined, true);
+        }
+        const nextSession = json.session ?? null;
+        setSession(nextSession);
+        setSessionLoaded(true);
+        if (nextSession?.kind === "member") {
+          setActiveMemberId(nextSession.memberId);
+        }
+        return { ok: true, member: json.member };
+      } catch {
+        return { ok: false, error: "Network error during account creation." };
+      }
+    },
+    [applyDb]
   );
 
   const logout = useCallback(async () => {
@@ -279,6 +335,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         refreshSession,
         loginAdmin,
         loginMember,
+        signupMember,
         logout,
         mutatePlatform,
         notify,

@@ -1,6 +1,7 @@
 import { createAgentUIStreamResponse } from "ai";
 import { sahayakAgent } from "@/lib/ai/sahayak-agent";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { verifySameOrigin } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -12,6 +13,9 @@ function hasGatewayCredentials(): boolean {
 }
 
 export async function POST(request: Request) {
+  const csrf = verifySameOrigin(request);
+  if (!csrf.ok) return csrf.res;
+
   const ip = getClientIp(request);
   const rl = checkRateLimit(`chat:${ip}`, 25, 5 * 60 * 1000);
   if (!rl.allowed) {

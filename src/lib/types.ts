@@ -68,6 +68,7 @@ export interface Member {
   dateOfBirth?: string;
   email: string;
   phone: string;
+  passwordHash?: string;
   mobileVerified: boolean;
   emailVerified: boolean;
   college: string;
@@ -77,6 +78,8 @@ export interface Member {
   department: string;
   degree: string;
   qualification: string;
+  academicPercentage?: number;
+  familyIncomeInr?: number;
   occupation: string;
   organization: string;
   designation: string;
@@ -298,8 +301,62 @@ export interface AuditLogEntry {
   timestamp: string;
 }
 
+export interface StartupCriteriaBreakdown {
+  teamReadinessScore: number; // max 20
+  communityImpactScore: number; // max 25
+  prototypeMvpScore: number; // max 25
+  technicalFeasibilityScore: number; // max 15
+  sustainabilityAskScore: number; // max 15
+}
+
+export interface PitchComment {
+  id: string;
+  authorId: string;
+  authorName: string;
+  authorRole: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface PitchEndorsement {
+  id: string;
+  supporterId: string;
+  supporterName: string;
+  supporterBatch: string;
+  supporterType: "Alumni" | "Association";
+  actionType: "Support & Mentor" | "Fund / Sponsor" | "Get / Hire Product";
+  amountInr?: number;
+  note: string;
+  createdAt: string;
+}
+
+export interface PitchPost {
+  id: string;
+  authorId: string;
+  authorName: string;
+  authorBatch: string;
+  authorRole: "Student" | "Freelancer" | "Final-Year Founder" | "Alumni";
+  title: string;
+  category: "Product Pitch" | "Final-Year Startup" | "Freelance Service" | "Research / Prototype";
+  askType: "Mentorship" | "Seed Grant / Funding" | "Hire / Freelance Order" | "Beta Testers / Incubation";
+  fundingGoalInr?: number;
+  demoUrl?: string;
+  summary: string;
+  tags: string[];
+  startupScore?: number;
+  selectionCriteria?: StartupCriteriaBreakdown;
+  selectionStatus: "Open" | "Shortlisted" | "Supported" | "Acquired / Hired";
+  likesCount: number;
+  likedByIds: string[];
+  comments: PitchComment[];
+  endorsements: PitchEndorsement[];
+  createdAt: string;
+}
+
 export interface PlatformDatabase {
+  dbVersion?: number;
   members: Member[];
+  pitches: PitchPost[];
   scholarships: ScholarshipProgram[];
   scholarshipApplications: ScholarshipApplication[];
   welfareRequests: WelfareRequest[];

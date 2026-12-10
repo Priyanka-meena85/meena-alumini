@@ -58,7 +58,7 @@ export function buildPageMetadata({
       ],
     },
     twitter: {
-      card: "summary",
+      card: "summary_large_image",
       title: `${title} | ${SITE_SHORT_NAME}`,
       description,
       images: ["/eca-logo.jpg"],

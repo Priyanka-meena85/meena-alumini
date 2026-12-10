@@ -34,33 +34,58 @@ import { Tilt3DCard } from "@/components/Tilt3DCard";
 type PillarKey = "education" | "welfare" | "careers";
 type ProgramTab = "scholarships" | "events";
 type LeaderKey = "president" | "secretary";
-type RecognitionTab = "achievements" | "mentors" | "ventures";
+type RecognitionTab = "pitches" | "achievements" | "mentors" | "ventures";
 
-const HOME_FAQS = [
+type FaqCategory = "All" | "Directory" | "Grants & Aid" | "Trust & Audit";
+
+interface FaqItem {
+  category: Exclude<FaqCategory, "All">;
+  question: string;
+  answer: string;
+  actionLabel: string;
+  actionHref: string;
+}
+
+const HOME_FAQS: FaqItem[] = [
   {
+    category: "Directory",
     question: "Who can join GT ECA Meena Educational & Welfare Association?",
     answer:
       "All alumni from Batches 1998–2025, current engineering students, educators, officers, entrepreneurs, and community well-wishers connected with the association can register as Student, Alumni, Life, or Patron Members.",
+    actionLabel: "Register Now",
+    actionHref: "/portal/member?tab=register",
   },
   {
+    category: "Directory",
     question: "How do I add myself or update my details in the SANGAM—2026 directory?",
     answer:
-      "Click 'Add / Edit Profile' to register in under two minutes with your phone or email—your profile activates immediately. Existing SANGAM—2026 members can click 'Edit / Update Profile' on their directory card and sign in with their Name, ID, Phone, or Email and Demo OTP 2026.",
+      "Use Add / Edit Profile to register in under two minutes with your mobile or email—your profile activates immediately. Existing SANGAM—2026 members can click Edit / Update Profile on any directory card and sign in with their Name, ID, Phone, or Email and OTP 2026.",
+    actionLabel: "Add / Edit Profile",
+    actionHref: "/portal/member?tab=register",
   },
   {
+    category: "Grants & Aid",
     question: "How do scholarships and confidential welfare aid applications work?",
     answer:
-      "Use the Smart Eligibility Finder in the Education Hub to match Merit, Need-Based, and Girls STEM fellowships, or submit a private exam fee, hostel, or laptop assistance request in the Student Welfare portal with instant tracking codes.",
+      "Run the Smart Eligibility Finder in the Education Hub to match Merit, Need-Based, and Girls STEM fellowships, or submit a private exam fee, hostel, or laptop assistance request in the Student Welfare portal with instant tracking codes.",
+    actionLabel: "Open Scholarship Finder",
+    actionHref: "/education#eligibility-finder",
   },
   {
+    category: "Trust & Audit",
     question: "How can I verify a Member ID card, Scholarship certificate, or Donation receipt?",
     answer:
-      "Every approved member card, event pass, scholarship receipt, and donation receipt includes an official QR verification code. Flip the hero Digital Card or visit /verify and enter any ID (such as SGM-2022-0449 or SGM-1998-0001) for instant verification.",
+      "Every approved member card, event pass, scholarship receipt, and donation receipt includes a unique verification code. Flip the hero Digital Card or visit /verify and enter any ID (such as SGM-2022-0449 or SGM-1998-0001) for instant validation.",
+    actionLabel: "Verify ID or Receipt",
+    actionHref: "/verify",
   },
   {
+    category: "Trust & Audit",
     question: "How are community donations tracked and audited?",
     answer:
-      "100% of contributions are categorized across five dedicated funds—Scholarship, Student Emergency, Girls Empowerment, Education Development, and General Welfare—with live collection vs. utilization totals and public receipts visible on the Donate & Audit page.",
+      "100% of contributions are allocated across five dedicated funds—Scholarship, Student Emergency, Girls Empowerment, Education Development, and General Welfare—with live collection vs. utilization totals and public receipts on the Donate & Audit page.",
+    actionLabel: "View Live Fund Audit",
+    actionHref: "/donate",
   },
 ];
 
@@ -72,10 +97,14 @@ export default function HomePage() {
   const [isCardFlipped, setIsCardFlipped] = useState(false);
   const [quickVerifyId, setQuickVerifyId] = useState("");
   const [activePillar, setActivePillar] = useState<PillarKey>("education");
-  const [recognitionTab, setRecognitionTab] = useState<RecognitionTab>("achievements");
+  const [recognitionTab, setRecognitionTab] = useState<RecognitionTab>("pitches");
   const [programTab, setProgramTab] = useState<ProgramTab>("scholarships");
   const [activeLeader, setActiveLeader] = useState<LeaderKey>("president");
-  const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [faqCategory, setFaqCategory] = useState<FaqCategory>("All");
+  const [openFaqQuestion, setOpenFaqQuestion] = useState<string | null>(HOME_FAQS[0].question);
+
+  const visibleFaqs =
+    faqCategory === "All" ? HOME_FAQS : HOME_FAQS.filter((f) => f.category === faqCategory);
 
   const totalCollected = db.fundSummaries.reduce((acc, f) => acc + f.collectedInr, 0);
   const approvedMembers = db.members.filter((m) => m.status === "Approved").length;
@@ -152,18 +181,18 @@ export default function HomePage() {
     { initials: string; name: string; role: string; quote: string }
   > = {
     president: {
-      initials: "RP",
-      name: "Dr. Rajendra Prasad Meena",
-      role: "President · GT ECA Meena Association",
+      initials: "PD",
+      name: "President & Advisory Desk",
+      role: "GT ECA Meena Educational & Welfare Association",
       quote:
         "No deserving scholar within our community should pause their education for lack of exam fees, mentorship, or timely guidance.",
     },
     secretary: {
-      initials: "MK",
-      name: "Er. Mahesh Kumar Meena",
-      role: "General Secretary · Batch 2008 (EE)",
+      initials: "GS",
+      name: "General Secretary Desk",
+      role: "SANGAM—2026 Alumni & Operations Coordination",
       quote:
-        "Uniting alumni across PSUs, civil services, technology, and entrepreneurship with QR-verified IDs and open fund accountability.",
+        "Uniting alumni across PSUs, civil services, technology, and entrepreneurship with QR-verified IDs, startup backing, and open fund accountability.",
     },
   };
 
@@ -545,8 +574,9 @@ export default function HomePage() {
 
             <div className="inline-flex flex-wrap gap-1.5 p-1 rounded-xl bg-ivory border border-navy/12">
               {[
+                { key: "pitches" as const, label: `Pitches & Startups (${(db.pitches ?? []).length})` },
+                { key: "mentors" as const, label: `SANGAM Mentors (${db.mentors.length})` },
                 { key: "achievements" as const, label: "Honors & Milestones" },
-                { key: "mentors" as const, label: "Featured Mentors" },
                 { key: "ventures" as const, label: "Alumni Ventures" },
               ].map((tItem) => (
                 <button
@@ -565,29 +595,87 @@ export default function HomePage() {
             </div>
           </div>
 
-          {recognitionTab === "achievements" && (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              {db.news.slice(0, 3).map((item) => (
-                <Tilt3DCard key={item.id} maxTilt={5} className="card-ivory card-3d rounded-2xl p-5 flex flex-col justify-between">
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-3">
-                      <span className="px-2.5 py-0.5 rounded-full badge-gold text-[10px] font-bold">
-                        {item.category}
-                      </span>
-                      <span className="text-[11px] text-navy/55">{item.date}</span>
+          {recognitionTab === "pitches" && (
+            (db.pitches ?? []).length === 0 ? (
+              <div className="card-ivory rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-l-4 border-l-saffron">
+                <div>
+                  <h3 className="font-editorial text-xl font-bold text-navy">
+                    Pitch Your Product, Freelance Service, or Final-Year Startup
+                  </h3>
+                  <p className="text-xs sm:text-sm text-navy/75 mt-1 max-w-2xl">
+                    Score your project against the 100-point Association Startup Criteria and connect directly with
+                    SANGAM—2026 alumni for mentorship, funding, or hiring.
+                  </p>
+                </div>
+                <Link href="/community#pitches" className="btn-gold px-5 py-2.5 rounded-lg text-xs shrink-0">
+                  Open Pitch Feed →
+                </Link>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                {(db.pitches ?? []).slice(0, 3).map((pitch) => (
+                  <Tilt3DCard key={pitch.id} maxTilt={5} className="card-ivory card-3d rounded-2xl p-5 flex flex-col justify-between">
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-2.5">
+                        <span className="px-2.5 py-0.5 rounded-full badge-gold text-[10px] font-bold">
+                          {pitch.category}
+                        </span>
+                        <span className="text-[11px] font-bold text-laurel">{pitch.selectionStatus}</span>
+                      </div>
+                      <h3 className="font-editorial text-lg font-bold text-navy leading-snug">{pitch.title}</h3>
+                      <p className="text-xs text-navy/75 mt-2 line-clamp-2">{pitch.summary}</p>
                     </div>
-                    <h3 className="font-editorial text-lg font-bold text-navy leading-snug">{item.title}</h3>
-                    <p className="text-xs text-navy/75 mt-2 line-clamp-2">{item.summary}</p>
-                  </div>
-                  <div className="mt-4 pt-3 border-t border-navy/10 flex items-center justify-between text-xs">
-                    <span className="font-semibold text-gold-deep truncate">{item.author}</span>
-                    <Link href="/opportunities#news" className="font-semibold text-navy hover:text-gold-deep shrink-0">
-                      Nominate / View →
-                    </Link>
-                  </div>
-                </Tilt3DCard>
-              ))}
-            </div>
+                    <div className="mt-4 pt-3 border-t border-navy/10 flex items-center justify-between text-xs">
+                      <span className="font-semibold text-gold-deep truncate">{pitch.authorName}</span>
+                      <Link href="/community#pitches" className="font-semibold text-navy hover:text-gold-deep shrink-0">
+                        Support / View →
+                      </Link>
+                    </div>
+                  </Tilt3DCard>
+                ))}
+              </div>
+            )
+          )}
+
+          {recognitionTab === "achievements" && (
+            db.news.length === 0 ? (
+              <div className="card-ivory rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div>
+                  <h3 className="font-editorial text-lg font-bold text-navy">
+                    Share Real Student &amp; Alumni Achievements
+                  </h3>
+                  <p className="text-xs text-navy/70 mt-1">
+                    Nominate GATE, UPSC, RAS, PSU selections, or academic milestones for community recognition.
+                  </p>
+                </div>
+                <Link href="/opportunities#news" className="btn-navy px-4 py-2 rounded-lg text-xs shrink-0">
+                  Submit Achievement →
+                </Link>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                {db.news.slice(0, 3).map((item) => (
+                  <Tilt3DCard key={item.id} maxTilt={5} className="card-ivory card-3d rounded-2xl p-5 flex flex-col justify-between">
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-3">
+                        <span className="px-2.5 py-0.5 rounded-full badge-gold text-[10px] font-bold">
+                          {item.category}
+                        </span>
+                        <span className="text-[11px] text-navy/55">{item.date}</span>
+                      </div>
+                      <h3 className="font-editorial text-lg font-bold text-navy leading-snug">{item.title}</h3>
+                      <p className="text-xs text-navy/75 mt-2 line-clamp-2">{item.summary}</p>
+                    </div>
+                    <div className="mt-4 pt-3 border-t border-navy/10 flex items-center justify-between text-xs">
+                      <span className="font-semibold text-gold-deep truncate">{item.author}</span>
+                      <Link href="/opportunities#news" className="font-semibold text-navy hover:text-gold-deep shrink-0">
+                        Nominate / View →
+                      </Link>
+                    </div>
+                  </Tilt3DCard>
+                ))}
+              </div>
+            )
           )}
 
           {recognitionTab === "mentors" && (
@@ -609,7 +697,7 @@ export default function HomePage() {
                     <p className="text-[11px] text-gold-deep font-semibold truncate">{m.organization}</p>
                   </div>
                   <div className="mt-4 pt-3 border-t border-navy/10 flex items-center justify-between text-xs">
-                    <span className="text-navy/60">{m.sessionsCompleted} sessions</span>
+                    <span className="text-navy/60">{m.experienceYears}+ yrs exp</span>
                     <Link href="/community#mentorship" className="font-semibold text-navy hover:text-gold-deep">
                       Book 1-on-1 →
                     </Link>
@@ -620,31 +708,47 @@ export default function HomePage() {
           )}
 
           {recognitionTab === "ventures" && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {db.startups.slice(0, 2).map((stp) => (
-                <Tilt3DCard key={stp.id} maxTilt={5} className="card-ivory card-3d rounded-2xl p-6 flex flex-col justify-between">
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-2.5">
-                      <span className="px-2.5 py-0.5 rounded-full badge-gold text-[10px] font-bold">
-                        {stp.sector}
-                      </span>
-                      <span className="text-[11px] font-semibold text-laurel">{stp.stage}</span>
+            db.startups.length === 0 ? (
+              <div className="card-ivory rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div>
+                  <h3 className="font-editorial text-lg font-bold text-navy">
+                    Showcase Alumni Ventures &amp; Final-Year Startups
+                  </h3>
+                  <p className="text-xs text-navy/70 mt-1">
+                    Publish your startup pitch in the Community Feed to connect with alumni founders and mentors.
+                  </p>
+                </div>
+                <Link href="/community#pitches" className="btn-gold px-4 py-2 rounded-lg text-xs shrink-0">
+                  Pitch Startup →
+                </Link>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                {db.startups.slice(0, 2).map((stp) => (
+                  <Tilt3DCard key={stp.id} maxTilt={5} className="card-ivory card-3d rounded-2xl p-6 flex flex-col justify-between">
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-2.5">
+                        <span className="px-2.5 py-0.5 rounded-full badge-gold text-[10px] font-bold">
+                          {stp.sector}
+                        </span>
+                        <span className="text-[11px] font-semibold text-laurel">{stp.stage}</span>
+                      </div>
+                      <h3 className="font-editorial text-xl font-bold text-navy">{stp.companyName}</h3>
+                      <p className="text-xs font-semibold text-gold-deep mt-0.5">
+                        {stp.founderName} · {stp.batch} · {stp.city}
+                      </p>
+                      <p className="text-xs text-navy/75 mt-2 line-clamp-2">{stp.summary}</p>
                     </div>
-                    <h3 className="font-editorial text-xl font-bold text-navy">{stp.companyName}</h3>
-                    <p className="text-xs font-semibold text-gold-deep mt-0.5">
-                      {stp.founderName} · {stp.batch} · {stp.city}
-                    </p>
-                    <p className="text-xs text-navy/75 mt-2 line-clamp-2">{stp.summary}</p>
-                  </div>
-                  <div className="mt-4 pt-3 border-t border-navy/10 flex items-center justify-between text-xs">
-                    <span className="text-navy/65 truncate">{stp.lookingFor}</span>
-                    <Link href="/community#startups" className="font-semibold text-navy hover:text-gold-deep shrink-0">
-                      Collaborate →
-                    </Link>
-                  </div>
-                </Tilt3DCard>
-              ))}
-            </div>
+                    <div className="mt-4 pt-3 border-t border-navy/10 flex items-center justify-between text-xs">
+                      <span className="text-navy/65 truncate">{stp.lookingFor}</span>
+                      <Link href="/community#startups" className="font-semibold text-navy hover:text-gold-deep shrink-0">
+                        Collaborate →
+                      </Link>
+                    </div>
+                  </Tilt3DCard>
+                ))}
+              </div>
+            )
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
@@ -717,6 +821,17 @@ export default function HomePage() {
                     </div>
                   </div>
                 ))}
+              </div>
+            ) : db.events.length === 0 ? (
+              <div className="card-ivory rounded-xl p-6 text-center space-y-2.5">
+                <p className="font-editorial text-lg font-bold text-navy">No Upcoming Events Scheduled Yet</p>
+                <p className="text-xs text-navy/70">
+                  Committee coordinators can publish annual conclaves and workshops in the Opportunities &amp; Admin
+                  console.
+                </p>
+                <Link href="/opportunities#events" className="btn-navy px-4 py-2 rounded-lg text-xs inline-block">
+                  Open Events Hub →
+                </Link>
               </div>
             ) : (
               <div className="space-y-3">
@@ -838,64 +953,173 @@ export default function HomePage() {
       </section>
 
       {/* 7. Interactive FAQ Section & Bottom CTA */}
-      <section id="faq" className="py-12 bg-ivory border-t border-navy/12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-10">
+      <section id="faq" className="py-14 bg-ivory border-t border-navy/12">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-12">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            <div className="lg:col-span-4 space-y-4">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.16em] text-gold-deep">
-                <HelpCircle className="w-3.5 h-3.5 text-sky" />
-                Frequently Asked Questions
-              </span>
-              <h2 className="font-editorial text-2xl sm:text-3xl font-bold text-navy">
-                Quick Answers for Students &amp; Alumni
-              </h2>
-              <p className="text-xs sm:text-sm text-navy/75 leading-relaxed">
-                Need help updating your SANGAM—2026 record, applying for aid, or verifying an ID? Expand any topic or
-                ask <strong>Association Sahayak</strong>.
-              </p>
-              <div className="flex flex-wrap gap-2.5 pt-1">
-                <Link href="/portal/member?tab=register" className="btn-navy px-4 py-2 rounded-lg text-xs">
-                  Add / Edit Profile
-                </Link>
-                <Link href="/verify" className="btn-outline-navy px-4 py-2 rounded-lg text-xs">
-                  Verify ID / Receipt
-                </Link>
+            {/* Left Support & Quick Navigation Card */}
+            <div className="lg:col-span-5">
+              <div className="card-ivory-elevated rounded-2xl p-6 sm:p-7 border-t-4 border-t-navy space-y-5">
+                <div>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full badge-gold text-[11px] font-bold uppercase tracking-[0.14em]">
+                    <HelpCircle className="w-3.5 h-3.5 text-saffron" />
+                    Frequently Asked Questions
+                  </span>
+                  <h2 className="font-editorial text-2xl sm:text-3xl font-bold text-navy mt-3">
+                    Quick Answers &amp; Direct Help
+                  </h2>
+                  <p className="text-xs sm:text-sm text-navy/75 mt-2 leading-relaxed">
+                    Everything students, alumni, and donors need to navigate SANGAM—2026 smoothly.
+                  </p>
+                </div>
+
+                <div className="space-y-2.5">
+                  {[
+                    {
+                      icon: UserPlus,
+                      title: "Add or Update SANGAM Profile",
+                      sub: "Register or edit Batches 1998–2025 details",
+                      href: "/portal/member?tab=register",
+                    },
+                    {
+                      icon: Award,
+                      title: "Check Scholarship Eligibility",
+                      sub: "Match grants & apply online",
+                      href: "/education#eligibility-finder",
+                    },
+                    {
+                      icon: ShieldCheck,
+                      title: "Verify Member ID or Receipt",
+                      sub: "Instant QR lookup for records",
+                      href: "/verify",
+                    },
+                  ].map((shortcut) => {
+                    const SIcon = shortcut.icon;
+                    return (
+                      <Link
+                        key={shortcut.href}
+                        href={shortcut.href}
+                        className="group flex items-center justify-between gap-3 p-3.5 rounded-xl bg-ivory border border-navy/12 hover:border-gold hover:-translate-y-0.5 transition-all"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-9 h-9 rounded-lg bg-navy text-gold flex items-center justify-center shrink-0 group-hover:bg-gold group-hover:text-navy transition-colors">
+                            <SIcon className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-navy truncate">{shortcut.title}</p>
+                            <p className="text-[11px] text-navy/60 truncate">{shortcut.sub}</p>
+                          </div>
+                        </div>
+                        <ArrowRight className="w-4 h-4 text-navy/40 group-hover:text-gold-deep group-hover:translate-x-0.5 transition-all shrink-0" />
+                      </Link>
+                    );
+                  })}
+                </div>
+
+                <div className="pt-3 border-t border-navy/10 flex items-center justify-between text-xs text-navy/70">
+                  <span>Need tailored help?</span>
+                  <span className="font-semibold text-navy">Ask AI Sahayak ↘</span>
+                </div>
               </div>
             </div>
 
-            <div className="lg:col-span-8 space-y-3">
-              {HOME_FAQS.map((faq, idx) => {
-                const isOpen = openFaq === idx;
-                return (
-                  <div
-                    key={faq.question}
-                    className={`card-ivory rounded-xl overflow-hidden transition-all ${
-                      isOpen ? "border-gold shadow-md" : "hover:border-navy/30"
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setOpenFaq(isOpen ? null : idx)}
-                      aria-expanded={isOpen}
-                      className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left cursor-pointer"
-                    >
-                      <span className="font-editorial text-sm sm:text-base font-bold text-navy">
-                        {faq.question}
-                      </span>
-                      <ChevronDown
-                        className={`w-4 h-4 text-gold-deep shrink-0 transition-transform duration-200 ${
-                          isOpen ? "rotate-180" : ""
+            {/* Right Interactive Category Filter + Numbered Accordion */}
+            <div className="lg:col-span-7 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="inline-flex flex-wrap gap-1.5 p-1 rounded-xl bg-ivory-soft border border-navy/12">
+                  {(["All", "Directory", "Grants & Aid", "Trust & Audit"] as const).map((cat) => {
+                    const active = faqCategory === cat;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => {
+                          setFaqCategory(cat);
+                          const nextList = cat === "All" ? HOME_FAQS : HOME_FAQS.filter((f) => f.category === cat);
+                          setOpenFaqQuestion(nextList[0]?.question ?? null);
+                        }}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-all ${
+                          active ? "bg-navy text-gold shadow-sm" : "text-navy/75 hover:text-navy"
                         }`}
-                      />
-                    </button>
-                    {isOpen && (
-                      <div className="px-5 pb-4 text-xs sm:text-sm text-navy/80 leading-relaxed border-t border-navy/8 pt-3 bg-ivory-soft/60">
-                        {faq.answer}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+                      >
+                        {cat}
+                      </button>
+                    );
+                  })}
+                </div>
+                <span className="text-xs font-semibold text-navy/60">
+                  {visibleFaqs.length} {visibleFaqs.length === 1 ? "Topic" : "Topics"}
+                </span>
+              </div>
+
+              <div className="space-y-3">
+                {visibleFaqs.map((faq, idx) => {
+                  const isOpen = openFaqQuestion === faq.question;
+                  const numLabel = String(idx + 1).padStart(2, "0");
+                  return (
+                    <div
+                      key={faq.question}
+                      className={`rounded-2xl border transition-all overflow-hidden ${
+                        isOpen
+                          ? "bg-ivory border-gold border-l-4 border-l-gold shadow-md"
+                          : "bg-ivory border-navy/14 hover:border-gold/60 shadow-xs"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setOpenFaqQuestion(isOpen ? null : faq.question)}
+                        aria-expanded={isOpen}
+                        className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left cursor-pointer"
+                      >
+                        <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+                          <span
+                            className={`w-8 h-8 rounded-lg text-xs font-bold flex items-center justify-center shrink-0 transition-colors ${
+                              isOpen ? "bg-navy text-gold" : "bg-ivory-soft text-navy/75 border border-navy/12"
+                            }`}
+                          >
+                            {numLabel}
+                          </span>
+                          <div className="min-w-0">
+                            <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-gold-deep mb-0.5">
+                              {faq.category}
+                            </span>
+                            <h3 className="font-editorial text-sm sm:text-base font-bold text-navy leading-snug">
+                              {faq.question}
+                            </h3>
+                          </div>
+                        </div>
+
+                        <span
+                          className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                            isOpen
+                              ? "bg-gold text-navy"
+                              : "bg-ivory-soft text-navy/70 border border-navy/15"
+                          }`}
+                        >
+                          <ChevronDown
+                            className={`w-4 h-4 transition-transform duration-200 ${
+                              isOpen ? "rotate-180" : ""
+                            }`}
+                          />
+                        </span>
+                      </button>
+
+                      {isOpen && (
+                        <div className="px-5 pb-5 pt-3 border-t border-navy/10 bg-ivory-soft/50 sm:pl-[4.1rem] space-y-3">
+                          <p className="text-xs sm:text-sm text-navy/80 leading-relaxed max-w-2xl">
+                            {faq.answer}
+                          </p>
+                          <Link
+                            href={faq.actionHref}
+                            className="inline-flex items-center gap-1.5 text-xs font-bold text-navy hover:text-gold-deep underline underline-offset-4"
+                          >
+                            {faq.actionLabel} <ArrowRight className="w-3.5 h-3.5" />
+                          </Link>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
 

@@ -11,12 +11,12 @@ export default function AboutPage() {
   const [selectedRole, setSelectedRole] = useState<AdminRole>(ALL_ADMIN_ROLES[0]);
 
   const committee = [
-    { name: "Dr. Rajendra Prasad Meena", role: "President", batch: "2004 CSE", city: "Jaipur", focus: "Institutional Vision & Policy" },
-    { name: "Er. Mahesh Kumar Meena", role: "General Secretary", batch: "2008 EE", city: "Ajmer", focus: "Operations & PSU Welfare Desk" },
-    { name: "Vikram Singh Meena, RAS", role: "Vice President", batch: "2012 ME", city: "Udaipur", focus: "Civil Services Mentorship" },
-    { name: "Ankita Meena", role: "Education Chair", batch: "2017 IT", city: "Bengaluru", focus: "Scholarships & STEM Grants" },
-    { name: "Sunita Meena", role: "Entrepreneurship Lead", batch: "2015 ECE", city: "Kota", focus: "MSME & Founder Network" },
-    { name: "CA / Audit Desk", role: "Treasurer & Auditor", batch: "Advisory", city: "Jaipur", focus: "Fund Utilization & Audits" },
+    { name: "President Desk", role: "President", batch: "Executive Wing", city: "Jaipur", focus: "Institutional Vision & Policy" },
+    { name: "General Secretary Desk", role: "General Secretary", batch: "Operations Wing", city: "Ajmer", focus: "PSU Guidance & Welfare Coordination" },
+    { name: "Alumni Guidance Desk", role: "Vice President", batch: "Civil Services", city: "Rajasthan", focus: "UPSC / RAS Mentorship & Rural Outreach" },
+    { name: "Education Committee", role: "Education Chair", batch: "Academic Wing", city: "Ajmer", focus: "Scholarships, Eligibility & STEM Grants" },
+    { name: "Startup & MSME Cell", role: "Incubation Lead", batch: "SANGAM—2026", city: "Rajasthan", focus: "Final-Year Startup Selection & Pitch Feed" },
+    { name: "Finance & Audit Desk", role: "Treasurer & Auditor", batch: "Governance", city: "Ajmer", focus: "Transparent Fund Utilization & Audits" },
   ];
 
   return (

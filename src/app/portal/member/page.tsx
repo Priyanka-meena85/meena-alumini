@@ -186,10 +186,11 @@ export default function MemberPortalPage() {
     }
   }, [setActiveMemberId]);
 
-  // Mobile OTP Demo Login state
-  const [otpPhone, setOtpPhone] = useState("");
-  const [otpSentTo, setOtpSentTo] = useState<Member | null>(null);
-  const [otpCode, setOtpCode] = useState("");
+  // Account Sign-In / Claim State
+  const [loginIdentifier, setLoginIdentifier] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [loginClaimOtp, setLoginClaimOtp] = useState("");
+  const [showClaimOtp, setShowClaimOtp] = useState(false);
 
   // Inline Edit Profile state
   const [isEditingProfile, setIsEditingProfile] = useState(false);
@@ -203,6 +204,8 @@ export default function MemberPortalPage() {
     admissionYear: "",
     passingYear: "",
     degree: "",
+    academicPercentage: "",
+    familyIncomeInr: "",
     occupation: "",
     organization: "",
     designation: "",
@@ -219,7 +222,7 @@ export default function MemberPortalPage() {
     privacyPublicDirectory: true,
   });
 
-  // Full Registration Form State
+  // Full Registration & Signup Form State
   const [regForm, setRegForm] = useState({
     fullName: "",
     gender: "Male",
@@ -228,11 +231,14 @@ export default function MemberPortalPage() {
     mobileVerified: false,
     email: "",
     emailVerified: false,
+    password: "",
     college: "GT ECA Meena Educational & Welfare Association",
     department: "CSE",
-    admissionYear: "2020",
-    passingYear: "2024",
+    admissionYear: "2022",
+    passingYear: "2026",
     degree: "B.Tech",
+    academicPercentage: "",
+    familyIncomeInr: "",
     occupation: "",
     organization: "",
     designation: "",
@@ -276,6 +282,10 @@ export default function MemberPortalPage() {
       admissionYear: activeMember.admissionYear || "2020",
       passingYear: activeMember.passingYear || activeMember.batchYear || "2024",
       degree: activeMember.degree || "B.Tech",
+      academicPercentage:
+        typeof activeMember.academicPercentage === "number" ? String(activeMember.academicPercentage) : "",
+      familyIncomeInr:
+        typeof activeMember.familyIncomeInr === "number" ? String(activeMember.familyIncomeInr) : "",
       occupation: activeMember.occupation || "",
       organization: activeMember.organization || "",
       designation: activeMember.designation || "",
@@ -353,47 +363,30 @@ export default function MemberPortalPage() {
     }
   };
 
-  const handleSendDemoOtp = (e: React.FormEvent) => {
+  const handleAccountLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    const rawTrimmed = otpPhone.trim().toLowerCase();
-    const cleaned = otpPhone.replace(/\s+/g, "").toLowerCase();
-    if (!cleaned) {
-      notify("Enter a Name, Mobile number, Email, or Member ID.");
+    const id = loginIdentifier.trim();
+    if (!id) {
+      notify("Enter your Name, Mobile, Email, or Member ID.");
       return;
     }
-    const match = db.members.find(
-      (m) =>
-        m.id.toLowerCase() === cleaned ||
-        m.fullName.trim().toLowerCase() === rawTrimmed ||
-        m.fullName.trim().toLowerCase().includes(rawTrimmed) ||
-        (m.phone && m.phone !== "Verified" && m.phone.replace(/\s+/g, "").toLowerCase().includes(cleaned)) ||
-        (m.email && m.email !== "masked@ecameena.org" && m.email.toLowerCase() === cleaned)
-    );
-    if (!match) {
-      notify("No profile matched that Name, Mobile, Email, or ID. Try selecting from the switcher.");
+    const res = await loginMember(id, {
+      password: loginPassword.trim() || undefined,
+      otp: showClaimOtp ? loginClaimOtp.trim() : undefined,
+      newPassword: showClaimOtp && loginPassword.trim().length >= 6 ? loginPassword.trim() : undefined,
+    });
+    if (!res.ok) {
+      if (res.error?.toLowerCase().includes("not set a password")) {
+        setShowClaimOtp(true);
+      }
+      notify(res.error || "Sign-in failed.");
       return;
     }
-    setOtpSentTo(match);
-    setOtpCode("2026");
-    notify(`Demo OTP 2026 generated for ${match.fullName} (${match.id}).`);
-  };
-
-  const handleVerifyDemoOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!otpSentTo) return;
-    const authRes = await loginMember(otpSentTo.id, otpCode.trim());
-    if (!authRes.ok) {
-      notify(authRes.error || "Invalid Demo OTP. Please enter 2026.");
-      return;
-    }
-    setActiveMemberId(otpSentTo.id);
-    if (otpSentTo.category === "Student Member") {
-      setPanelMode("student");
-    }
-    notify(`Signed in securely as ${otpSentTo.fullName} (${otpSentTo.id}).`);
-    setOtpSentTo(null);
-    setOtpPhone("");
-    setOtpCode("");
+    notify("Signed in to your Member & Student Portal.");
+    setLoginIdentifier("");
+    setLoginPassword("");
+    setLoginClaimOtp("");
+    setShowClaimOtp(false);
     setActiveTab("overview");
   };
 
@@ -427,6 +420,8 @@ export default function MemberPortalPage() {
       batchYear: editForm.passingYear.trim() || activeMember.batchYear,
       degree: editForm.degree.trim() || activeMember.degree,
       qualification: `${editForm.degree.trim() || "B.Tech"} (${editForm.department.trim() || activeMember.department})`,
+      academicPercentage: editForm.academicPercentage.trim() ? Number(editForm.academicPercentage) : undefined,
+      familyIncomeInr: editForm.familyIncomeInr.trim() ? Number(editForm.familyIncomeInr) : undefined,
       occupation: editForm.occupation.trim(),
       organization: editForm.organization.trim(),
       designation: editForm.designation.trim(),
@@ -484,7 +479,7 @@ export default function MemberPortalPage() {
       return;
     }
     setRegForm((prev) => ({ ...prev, mobileVerified: true }));
-    notify("Mobile verified via Demo OTP 2026.");
+    notify("Mobile verified.");
   };
 
   const handleRegisterSubmit = async (e: React.FormEvent) => {
@@ -512,6 +507,7 @@ export default function MemberPortalPage() {
       mobileVerified: regForm.mobileVerified,
       email: regForm.email.trim(),
       emailVerified: regForm.emailVerified,
+      password: regForm.password.trim().length >= 6 ? regForm.password.trim() : undefined,
       college: regForm.college.trim() || "GT ECA Meena Educational & Welfare Association",
       department: regForm.department,
       admissionYear,
@@ -519,6 +515,8 @@ export default function MemberPortalPage() {
       batchYear: passingYear,
       degree: regForm.degree,
       qualification: `${regForm.degree} (${regForm.department})`,
+      academicPercentage: regForm.academicPercentage.trim() ? Number(regForm.academicPercentage) : undefined,
+      familyIncomeInr: regForm.familyIncomeInr.trim() ? Number(regForm.familyIncomeInr) : undefined,
       occupation: regForm.occupation.trim() || "Member",
       organization: regForm.organization.trim() || "GT ECA Meena Association",
       designation: regForm.designation.trim() || "Member",
@@ -564,11 +562,14 @@ export default function MemberPortalPage() {
         mobileVerified: false,
         email: "",
         emailVerified: false,
+        password: "",
         college: "GT ECA Meena Educational & Welfare Association",
         department: "CSE",
-        admissionYear: "2020",
-        passingYear: "2024",
+        admissionYear: "2022",
+        passingYear: "2026",
         degree: "B.Tech",
+        academicPercentage: "",
+        familyIncomeInr: "",
         occupation: "",
         organization: "",
         designation: "",
@@ -787,19 +788,19 @@ export default function MemberPortalPage() {
         </div>
       </section>
 
-      {/* Identity Switcher & Mobile OTP Demo Login Bar */}
+      {/* Account Identity Switcher & Student / Alumni Sign-In Bar */}
       <section className="no-print bg-ivory-soft border-b border-navy/15 py-5">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-3">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
             {/* Active Profile Switcher */}
-            <div className="lg:col-span-6 flex flex-col sm:flex-row sm:items-center gap-3">
+            <div className="lg:col-span-5 flex flex-col sm:flex-row sm:items-center gap-3">
               <div className="flex items-center gap-2 shrink-0">
                 <span className="w-8 h-8 rounded-lg bg-navy text-gold flex items-center justify-center border border-gold/50">
                   <Users className="w-4 h-4" />
                 </span>
                 <div>
-                  <p className="text-[11px] uppercase tracking-wider font-bold text-navy/65">CRM Identity Switcher</p>
-                  <p className="text-xs font-semibold text-navy">Switch Member / Student</p>
+                  <p className="text-[11px] uppercase tracking-wider font-bold text-navy/65">SANGAM—2026 Directory</p>
+                  <p className="text-xs font-semibold text-navy">Select Member / Student</p>
                 </div>
               </div>
               <select
@@ -810,60 +811,59 @@ export default function MemberPortalPage() {
               >
                 {db.members.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.fullName} — {m.id} ({m.category} · {m.status})
+                    {m.fullName} — {m.id} ({m.category} · Batch {m.batchYear})
                   </option>
                 ))}
               </select>
             </div>
 
-            {/* Mobile OTP Demo Login */}
-            <div className="lg:col-span-6">
-              {!otpSentTo ? (
-                <form onSubmit={handleSendDemoOtp} className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                  <div className="flex items-center gap-2 flex-1 bg-ivory border border-navy/20 rounded-lg px-3 py-1.5">
-                    <KeyRound className="w-4 h-4 text-gold-deep shrink-0" />
-                    <input
-                      type="text"
-                      value={otpPhone}
-                      onChange={(e) => setOtpPhone(e.target.value)}
-                      placeholder="OTP Login: Mobile, Email, or ECAM ID (OTP: 2026)"
-                      className="w-full bg-transparent text-xs sm:text-sm text-navy placeholder:text-navy/45 focus:outline-none"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    className="btn-navy px-4 py-2 rounded-lg text-xs shrink-0 cursor-pointer"
-                  >
-                    Send OTP (2026)
-                  </button>
-                </form>
-              ) : (
-                <form
-                  onSubmit={handleVerifyDemoOtp}
-                  className="flex flex-wrap items-center gap-2 bg-ivory border border-gold rounded-lg p-2"
-                >
-                  <span className="text-xs font-semibold text-navy px-1">
-                    OTP for {otpSentTo.fullName} (Demo: 2026):
-                  </span>
+            {/* Password Sign In & SANGAM Profile Claim */}
+            <div className="lg:col-span-7">
+              <form onSubmit={handleAccountLogin} className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-2 flex-1 min-w-[180px] bg-ivory border border-navy/20 rounded-lg px-3 py-1.5">
+                  <KeyRound className="w-4 h-4 text-gold-deep shrink-0" />
                   <input
                     type="text"
-                    value={otpCode}
-                    onChange={(e) => setOtpCode(e.target.value)}
-                    placeholder="2026"
-                    className="w-24 bg-ivory-soft border border-navy/25 rounded px-2.5 py-1 text-xs font-bold text-navy focus:outline-none focus:border-gold"
+                    value={loginIdentifier}
+                    onChange={(e) => setLoginIdentifier(e.target.value)}
+                    placeholder="Name, Mobile, Email, or ID"
+                    className="w-full bg-transparent text-xs sm:text-sm text-navy placeholder:text-navy/45 focus:outline-none"
                   />
-                  <button type="submit" className="btn-gold px-3 py-1.5 rounded text-xs cursor-pointer">
-                    Verify &amp; Login
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setOtpSentTo(null)}
-                    className="btn-outline-navy px-2.5 py-1.5 rounded text-xs cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                </form>
-              )}
+                </div>
+                <input
+                  type="password"
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  placeholder={showClaimOtp ? "Set New Password (6+ chars)" : "Account Password"}
+                  className="w-40 sm:w-44 bg-ivory border border-navy/20 rounded-lg px-3 py-2 text-xs sm:text-sm text-navy placeholder:text-navy/45 focus:outline-none focus:border-gold"
+                />
+                {showClaimOtp && (
+                  <input
+                    type="text"
+                    value={loginClaimOtp}
+                    onChange={(e) => setLoginClaimOtp(e.target.value)}
+                    placeholder="Claim OTP"
+                    className="w-24 bg-ivory border border-gold rounded-lg px-2.5 py-2 text-xs font-bold text-navy focus:outline-none"
+                  />
+                )}
+                <button type="submit" className="btn-navy px-4 py-2 rounded-lg text-xs shrink-0 cursor-pointer">
+                  {showClaimOtp ? "Claim & Set Password" : "Sign In"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowClaimOtp((v) => !v)}
+                  className="btn-outline-navy px-3 py-2 rounded-lg text-xs shrink-0 cursor-pointer"
+                >
+                  {showClaimOtp ? "Use Password" : "Claim SANGAM ID"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("register")}
+                  className="btn-gold px-3 py-2 rounded-lg text-xs shrink-0 cursor-pointer"
+                >
+                  Sign Up
+                </button>
+              </form>
             </div>
           </div>
 
@@ -881,7 +881,7 @@ export default function MemberPortalPage() {
                   onClick={() => setActiveMemberId(studentDemoMember.id)}
                   className="btn-navy px-3 py-1.5 rounded-lg text-xs cursor-pointer"
                 >
-                  Switch to Student Demo ({studentDemoMember.fullName})
+                  Switch to Student Record ({studentDemoMember.fullName})
                 </button>
               </div>
             )}
@@ -1311,6 +1311,34 @@ export default function MemberPortalPage() {
                       </div>
                       <div>
                         <label className="block text-[11px] font-bold uppercase tracking-wider text-navy/70 mb-1">
+                          Academic Aggregate (%)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          step="0.1"
+                          value={editForm.academicPercentage}
+                          onChange={(e) => setEditForm({ ...editForm, academicPercentage: e.target.value })}
+                          placeholder="e.g., 78.5"
+                          className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold uppercase tracking-wider text-navy/70 mb-1">
+                          Annual Family Income (₹)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={editForm.familyIncomeInr}
+                          onChange={(e) => setEditForm({ ...editForm, familyIncomeInr: e.target.value })}
+                          placeholder="e.g., 250000"
+                          className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold uppercase tracking-wider text-navy/70 mb-1">
                           Profession Group
                         </label>
                         <select
@@ -1639,6 +1667,92 @@ export default function MemberPortalPage() {
                   <CalendarCheck className="w-3.5 h-3.5 text-gold" />
                   Mentorship, Passes &amp; Receipts
                 </button>
+              </div>
+            </div>
+
+            {/* Personalized Eligible Schemes Based on Student Profile */}
+            <div className="card-ivory-elevated rounded-2xl p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-[0.15em] text-gold-deep">
+                    Personalized Scheme Eligibility
+                  </span>
+                  <h2 className="font-editorial text-xl sm:text-2xl font-bold text-navy mt-0.5">
+                    Scholarships &amp; Schemes You Are Eligible For
+                  </h2>
+                  <p className="text-xs text-navy/70 mt-0.5">
+                    Matched against {activeMember.fullName}&rsquo;s profile
+                    {typeof activeMember.academicPercentage === "number"
+                      ? ` (${activeMember.academicPercentage}% score`
+                      : " (add Academic % & Family Income in your profile for exact filtering"}
+                    {typeof activeMember.familyIncomeInr === "number"
+                      ? ` · ₹${activeMember.familyIncomeInr.toLocaleString("en-IN")} family income)`
+                      : typeof activeMember.academicPercentage === "number"
+                      ? ")"
+                      : ")"}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab("overview");
+                    setIsEditingProfile(true);
+                  }}
+                  className="btn-outline-navy px-3.5 py-2 rounded-lg text-xs cursor-pointer"
+                >
+                  Update Academic % &amp; Income
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {db.scholarships.map((sch) => {
+                  const pct = activeMember.academicPercentage;
+                  const inc = activeMember.familyIncomeInr;
+                  const pctOk = typeof pct !== "number" || pct >= sch.minPercentage;
+                  const incOk = typeof inc !== "number" || inc <= sch.maxFamilyIncomeInr;
+                  const girlsMatch =
+                    sch.category !== "Girls Empowerment" ||
+                    (activeMember.gender || "").toLowerCase() !== "male";
+                  const isEligible = pctOk && incOk && girlsMatch;
+                  const alreadyApplied = memberScholarships.some((a) => a.scholarshipId === sch.id);
+
+                  return (
+                    <div key={sch.id} className="card-ivory rounded-xl p-4 flex flex-col justify-between gap-3">
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <span className="px-2 py-0.5 rounded-full badge-gold text-[10px] font-bold">
+                            {sch.category}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              alreadyApplied
+                                ? "bg-navy text-gold"
+                                : isEligible
+                                ? "bg-laurel text-white"
+                                : "bg-ivory-soft text-navy/60 border border-navy/15"
+                            }`}
+                          >
+                            {alreadyApplied ? "Applied" : isEligible ? "Eligible" : "Criteria Mismatch"}
+                          </span>
+                        </div>
+                        <h3 className="font-editorial text-base font-bold text-navy">{sch.title}</h3>
+                        <p className="text-xs text-navy/70 mt-1">
+                          Grant: <strong>₹{sch.amountInr.toLocaleString("en-IN")}</strong> · Min {sch.minPercentage}% ·
+                          Max Income ₹{(sch.maxFamilyIncomeInr / 100000).toFixed(1)}L
+                        </p>
+                      </div>
+                      <div className="flex items-center justify-between pt-2 border-t border-navy/10 text-xs">
+                        <span className="text-navy/60">Deadline: {sch.deadline}</span>
+                        <Link
+                          href="/education#scholarships-grid"
+                          className="font-bold text-navy hover:text-gold-deep underline underline-offset-4"
+                        >
+                          {alreadyApplied ? "Track Above" : "Apply Now →"}
+                        </Link>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
@@ -2447,6 +2561,51 @@ export default function MemberPortalPage() {
                         {regForm.emailVerified ? "Verified ✓" : "Verify Email"}
                       </button>
                     </div>
+                  </div>
+                </div>
+
+                {/* Account Password & Academic Eligibility */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
+                      Create Account Password *
+                    </label>
+                    <input
+                      type="password"
+                      minLength={6}
+                      value={regForm.password}
+                      onChange={(e) => setRegForm({ ...regForm, password: e.target.value })}
+                      placeholder="Min 6 characters for login"
+                      className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3.5 py-2.5 text-sm text-navy focus:outline-none focus:border-gold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
+                      Academic Aggregate (%)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      step="0.1"
+                      value={regForm.academicPercentage}
+                      onChange={(e) => setRegForm({ ...regForm, academicPercentage: e.target.value })}
+                      placeholder="e.g., 78.5 (for scholarships)"
+                      className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3.5 py-2.5 text-sm text-navy focus:outline-none focus:border-gold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
+                      Annual Family Income (₹)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={regForm.familyIncomeInr}
+                      onChange={(e) => setRegForm({ ...regForm, familyIncomeInr: e.target.value })}
+                      placeholder="e.g., 250000"
+                      className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3.5 py-2.5 text-sm text-navy focus:outline-none focus:border-gold"
+                    />
                   </div>
                 </div>
 

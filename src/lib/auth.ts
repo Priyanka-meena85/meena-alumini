@@ -35,9 +35,37 @@ function sha256Equal(a: string, b: string): boolean {
   return crypto.timingSafeEqual(ha, hb);
 }
 
+export function hashPasswordScrypt(password: string, existingSalt?: string): string {
+  const salt = existingSalt || crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(password, salt, 64).toString("hex");
+  return `scrypt$${salt}$${derived}`;
+}
+
+export function verifyPasswordScrypt(password: string, storedHash: string): boolean {
+  const parts = storedHash.split("$");
+  if (parts.length !== 3 || parts[0] !== "scrypt") return false;
+  const [, salt, expectedHex] = parts;
+  if (!salt || !expectedHex) return false;
+  const derivedHex = crypto.scryptSync(password, salt, 64).toString("hex");
+  const a = Buffer.from(derivedHex, "hex");
+  const b = Buffer.from(expectedHex, "hex");
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 export function verifyAdminPasscode(passcode: string): boolean {
+  const scryptHash = process.env.ADMIN_PASSCODE_HASH?.trim();
+  if (scryptHash) {
+    return verifyPasswordScrypt(passcode.trim(), scryptHash);
+  }
   const expected = process.env.ADMIN_PASSCODE?.trim() || "ECAMEENA-2026";
   return sha256Equal(passcode.trim(), expected);
+}
+
+export function verifyAdminMfa(mfaCode: string | undefined): boolean {
+  const expectedMfa = process.env.ADMIN_MFA_CODE?.trim();
+  if (!expectedMfa) return true;
+  if (!mfaCode || !mfaCode.trim()) return false;
+  return sha256Equal(mfaCode.trim(), expectedMfa);
 }
 
 export function verifyMemberOtp(otp: string): boolean {

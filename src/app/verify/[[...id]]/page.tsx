@@ -85,10 +85,8 @@ export default function PublicVerifyPage() {
   };
 
   const quickExamples = [
-    { label: "Member ID", code: "ECAM-2026-0108" },
-    { label: "Scholarship Receipt", code: "RCPT-SCH-301" },
-    { label: "Event Pass", code: "PASS-CONCLAVE-0108" },
-    { label: "Donation Receipt", code: "DON-2026-501" },
+    { label: "SANGAM Batch 2022–26", code: "SGM-2022-0449" },
+    { label: "SANGAM Batch 1998", code: "SGM-1998-0001" },
   ];
 
   return (

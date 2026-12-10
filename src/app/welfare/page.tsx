@@ -77,7 +77,7 @@ export default function WelfarePage() {
   const [studentName, setStudentName] = useState<string>(
     activeMember?.fullName ?? "Rohitash Meena"
   );
-  const [memberId, setMemberId] = useState<string>(activeMemberId || "ECAM-2026-0108");
+  const [memberId, setMemberId] = useState<string>(activeMemberId || "SGM-2022-0449");
   const [category, setCategory] = useState<WelfareCategory>("Examination Fee");
   const [amountRequestedInr, setAmountRequestedInr] = useState<string>("6500");
   const [urgency, setUrgency] = useState<WelfareUrgency>("Priority");
@@ -434,7 +434,7 @@ export default function WelfarePage() {
                     required
                     value={memberId}
                     onChange={(e) => setMemberId(e.target.value)}
-                    placeholder="e.g. ECAM-2026-0108"
+                    placeholder="e.g. SGM-2022-0449"
                     className="w-full px-3.5 py-2.5 rounded-lg bg-ivory border border-navy/25 text-navy text-sm font-mono focus:outline-none focus:border-gold"
                   />
                 </div>
