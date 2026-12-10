@@ -1,6 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import {
+  attachSessionCookie,
+  AuthSession,
+  getSessionFromRequest,
+} from "@/lib/auth";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { sanitizeDatabaseForViewer } from "@/lib/sanitize";
+import {
   appendAuditLog,
   getStorageMode,
   hydrateDatabase,
@@ -23,14 +30,22 @@ function storageHeaders(): Record<string, string> {
   };
 }
 
-async function commitDb(db: PlatformDatabase, extra: Record<string, unknown> = {}) {
+async function commitDb(
+  db: PlatformDatabase,
+  session: AuthSession | null,
+  extra: Record<string, unknown> = {}
+) {
   await writeDatabase(db);
-  return NextResponse.json({ ok: true, ...extra, db }, { headers: storageHeaders() });
+  return NextResponse.json(
+    { ok: true, ...extra, db: sanitizeDatabaseForViewer(db, session) },
+    { headers: storageHeaders() }
+  );
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const session = getSessionFromRequest(req);
   const db = await readDatabase();
-  return NextResponse.json(db, { headers: storageHeaders() });
+  return NextResponse.json(sanitizeDatabaseForViewer(db, session), { headers: storageHeaders() });
 }
 
 function normalizePhone(phone: string): string {
@@ -346,6 +361,16 @@ const actionUnion = z.discriminatedUnion("action", [
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIp(req);
+    const rl = checkRateLimit(`platform:${ip}`, 60, 60 * 1000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Rate limit exceeded. Please retry shortly." },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+      );
+    }
+
+    const session = getSessionFromRequest(req);
     const body = await req.json();
     const parsed = actionUnion.safeParse(body);
     if (!parsed.success) {
@@ -362,6 +387,19 @@ export async function POST(req: NextRequest) {
         ? hydrateDatabase(rawBody.clientDb)
         : await readDatabase();
     const data = parsed.data;
+
+    const requireAdmin = (): { ok: true; actorRole: AdminRole; actorName: string } | { ok: false; res: NextResponse } => {
+      if (!session || session.kind !== "admin") {
+        return {
+          ok: false,
+          res: NextResponse.json(
+            { error: "Admin officer authentication required. Sign in through the Admin ERP gate." },
+            { status: 401 }
+          ),
+        };
+      }
+      return { ok: true, actorRole: session.role, actorName: session.actorName };
+    };
 
     switch (data.action) {
       case "register_member": {
@@ -409,12 +447,28 @@ export async function POST(req: NextRequest) {
           `Your registration (${newMember.id}) has been received and queued for verification.`,
           "Email"
         );
-        return commitDb(db, { member: newMember });
+        const memberSession = {
+          kind: "member" as const,
+          memberId: newMember.id,
+          fullName: newMember.fullName,
+        };
+        const res = await commitDb(
+          db,
+          session?.kind === "admin" ? session : { ...memberSession, exp: Math.floor(Date.now() / 1000) + 43200 },
+          { member: newMember }
+        );
+        if (session?.kind !== "admin") {
+          attachSessionCookie(res, memberSession);
+        }
+        return res;
       }
 
       case "admin_add_member": {
-        if (!hasGranularPermission(db.rolePermissions, data.payload.actorRole, "add")) {
-          return NextResponse.json({ error: `Role '${data.payload.actorRole}' lacks 'Add' permission.` }, { status: 403 });
+        const auth = requireAdmin();
+        if (!auth.ok) return auth.res;
+        const { actorName, actorRole } = auth;
+        if (!hasGranularPermission(db.rolePermissions, actorRole, "add")) {
+          return NextResponse.json({ error: `Role '${actorRole}' lacks 'Add' permission.` }, { status: 403 });
         }
         const emailLower = data.payload.email.trim().toLowerCase();
         const phoneNorm = normalizePhone(data.payload.phone);
@@ -427,7 +481,9 @@ export async function POST(req: NextRequest) {
             { status: 409 }
           );
         }
-        const { actorName, actorRole, status, ...rest } = data.payload;
+        const { actorName: _ignoredName, actorRole: _ignoredRole, status, ...rest } = data.payload;
+        void _ignoredName;
+        void _ignoredRole;
         const passing = rest.passingYear || rest.batchYear;
         const newMember: Member = {
           ...rest,
@@ -448,12 +504,15 @@ export async function POST(req: NextRequest) {
         newMember.profileCompletion = computeProfileCompletion(newMember);
         db.members.unshift(newMember);
         appendAuditLog(db, actorName, actorRole, `Manually added member (${status})`, `${newMember.id} · ${newMember.fullName}`);
-        return commitDb(db, { member: newMember });
+        return commitDb(db, session, { member: newMember });
       }
 
       case "admin_edit_member": {
-        if (!hasGranularPermission(db.rolePermissions, data.payload.actorRole, "edit")) {
-          return NextResponse.json({ error: `Role '${data.payload.actorRole}' lacks 'Edit' permission.` }, { status: 403 });
+        const auth = requireAdmin();
+        if (!auth.ok) return auth.res;
+        const { actorName, actorRole } = auth;
+        if (!hasGranularPermission(db.rolePermissions, actorRole, "edit")) {
+          return NextResponse.json({ error: `Role '${actorRole}' lacks 'Edit' permission.` }, { status: 403 });
         }
         const member = db.members.find((m) => m.id === data.payload.id);
         if (!member) {
@@ -466,14 +525,20 @@ export async function POST(req: NextRequest) {
         member.profileCompletion = computeProfileCompletion(member);
         member.history.unshift({
           timestamp: nowIstString(),
-          actor: `${data.payload.actorName} (${data.payload.actorRole})`,
+          actor: `${actorName} (${actorRole})`,
           action: "Edited member profile fields",
         });
-        appendAuditLog(db, data.payload.actorName, data.payload.actorRole, "Edited member profile", member.id);
-        return commitDb(db, { member });
+        appendAuditLog(db, actorName, actorRole, "Edited member profile", member.id);
+        return commitDb(db, session, { member });
       }
 
       case "member_update_self": {
+        if (!session) {
+          return NextResponse.json({ error: "Please sign in with OTP to edit your profile." }, { status: 401 });
+        }
+        if (session.kind === "member" && session.memberId !== data.payload.id) {
+          return NextResponse.json({ error: "You can only update your own member profile." }, { status: 403 });
+        }
         const member = db.members.find((m) => m.id === data.payload.id);
         if (!member) {
           return NextResponse.json({ error: "Member not found" }, { status: 404 });
@@ -488,11 +553,14 @@ export async function POST(req: NextRequest) {
           actor: member.fullName,
           action: "Updated self-service profile details",
         });
-        return commitDb(db, { member });
+        return commitDb(db, session, { member });
       }
 
       case "admin_member_lifecycle": {
-        const { actorName, actorRole, id, operation, reason } = data.payload;
+        const auth = requireAdmin();
+        if (!auth.ok) return auth.res;
+        const { actorName, actorRole } = auth;
+        const { id, operation, reason } = data.payload;
         const requiredPerm: GranularPermission =
           operation === "approve" || operation === "restore"
             ? "approve"
@@ -518,7 +586,7 @@ export async function POST(req: NextRequest) {
           const removed = db.members[idx];
           db.members.splice(idx, 1);
           appendAuditLog(db, actorName, actorRole, "Permanently deleted member record", `${removed.id} (${removed.fullName})`);
-          return commitDb(db);
+          return commitDb(db, session);
         }
 
         const member = db.members[idx];
@@ -570,12 +638,15 @@ export async function POST(req: NextRequest) {
           `Member ${operation} -> ${nextStatus}${reason ? ` (${reason})` : ""}`,
           member.id
         );
-        return commitDb(db, { member });
+        return commitDb(db, session, { member });
       }
 
       case "admin_bulk_import": {
-        if (!hasGranularPermission(db.rolePermissions, data.payload.actorRole, "add")) {
-          return NextResponse.json({ error: `Role '${data.payload.actorRole}' lacks 'Add' permission.` }, { status: 403 });
+        const auth = requireAdmin();
+        if (!auth.ok) return auth.res;
+        const { actorName, actorRole } = auth;
+        if (!hasGranularPermission(db.rolePermissions, actorRole, "add")) {
+          return NextResponse.json({ error: `Role '${actorRole}' lacks 'Add' permission.` }, { status: 403 });
         }
         let importedCount = 0;
         let skippedDuplicates = 0;
@@ -621,7 +692,7 @@ export async function POST(req: NextRequest) {
             history: [
               {
                 timestamp: nowIstString(),
-                actor: `${data.payload.actorName} (${data.payload.actorRole})`,
+                actor: `${actorName} (${actorRole})`,
                 action: "Bulk imported & approved via CSV/Excel",
               },
             ],
@@ -632,16 +703,19 @@ export async function POST(req: NextRequest) {
         }
         appendAuditLog(
           db,
-          data.payload.actorName,
-          data.payload.actorRole,
+          actorName,
+          actorRole,
           `Bulk imported ${importedCount} members (${skippedDuplicates} duplicates skipped)`,
           "Member CRM"
         );
-        return commitDb(db, { importedCount, skippedDuplicates });
+        return commitDb(db, session, { importedCount, skippedDuplicates });
       }
 
       case "update_role_permissions": {
-        if (!hasGranularPermission(db.rolePermissions, data.payload.actorRole, "manage_settings")) {
+        const auth = requireAdmin();
+        if (!auth.ok) return auth.res;
+        const { actorName, actorRole } = auth;
+        if (!hasGranularPermission(db.rolePermissions, actorRole, "manage_settings")) {
           return NextResponse.json(
             { error: `Only roles with 'Manage Settings' permission can edit role permissions.` },
             { status: 403 }
@@ -650,17 +724,20 @@ export async function POST(req: NextRequest) {
         db.rolePermissions[data.payload.targetRole] = data.payload.permissions;
         appendAuditLog(
           db,
-          data.payload.actorName,
-          data.payload.actorRole,
+          actorName,
+          actorRole,
           `Updated permissions for role '${data.payload.targetRole}' (${data.payload.permissions.join(", ")})`,
           data.payload.targetRole
         );
-        return commitDb(db);
+        return commitDb(db, session);
       }
 
       case "add_expense": {
-        if (!hasPermission(data.payload.actorRole, "manage_finance")) {
-          return NextResponse.json({ error: `Role '${data.payload.actorRole}' cannot record expenses.` }, { status: 403 });
+        const auth = requireAdmin();
+        if (!auth.ok) return auth.res;
+        const { actorName, actorRole } = auth;
+        if (!hasPermission(actorRole, "manage_finance")) {
+          return NextResponse.json({ error: `Role '${actorRole}' cannot record expenses.` }, { status: 403 });
         }
         const expNum = db.expenses.length + 210;
         const expense = {
@@ -670,7 +747,7 @@ export async function POST(req: NextRequest) {
           amountInr: data.payload.amountInr,
           beneficiaryOrVendor: data.payload.beneficiaryOrVendor,
           date: new Date().toISOString().slice(0, 10),
-          recordedBy: data.payload.actorName,
+          recordedBy: actorName,
           voucherNo: `VCH-2026-0${expNum}`,
         };
         db.expenses.unshift(expense);
@@ -680,15 +757,21 @@ export async function POST(req: NextRequest) {
         }
         appendAuditLog(
           db,
-          data.payload.actorName,
-          data.payload.actorRole,
+          actorName,
+          actorRole,
           `Recorded ₹${data.payload.amountInr.toLocaleString("en-IN")} expense (${data.payload.fund})`,
           expense.voucherNo
         );
-        return commitDb(db, { expense });
+        return commitDb(db, session, { expense });
       }
 
       case "submit_complaint": {
+        if (!session) {
+          return NextResponse.json({ error: "Please sign in with OTP before submitting a support ticket." }, { status: 401 });
+        }
+        if (session.kind === "member" && session.memberId !== data.payload.memberId) {
+          return NextResponse.json({ error: "Cannot submit tickets on behalf of another member." }, { status: 403 });
+        }
         const comp = {
           id: `CMP-2026-${db.complaints.length + 10}`,
           ...data.payload,
@@ -703,28 +786,42 @@ export async function POST(req: NextRequest) {
           `${comp.memberName} (${comp.memberId}) submitted: ${comp.subject}`,
           "In-App"
         );
-        return commitDb(db, { complaint: comp });
+        return commitDb(db, session, { complaint: comp });
       }
 
       case "resolve_complaint": {
+        const auth = requireAdmin();
+        if (!auth.ok) return auth.res;
+        const { actorName, actorRole } = auth;
         const comp = db.complaints.find((c) => c.id === data.payload.id);
         if (!comp) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
         comp.status = data.payload.status;
         if (data.payload.resolutionNote) comp.resolutionNote = data.payload.resolutionNote;
         appendAuditLog(
           db,
-          data.payload.actorName,
-          data.payload.actorRole,
+          actorName,
+          actorRole,
           `Updated complaint ${comp.id} to ${comp.status}`,
           comp.memberId
         );
-        return commitDb(db);
+        return commitDb(db, session);
       }
 
       case "mark_notification_read": {
         const n = db.notifications.find((x) => x.id === data.payload.id);
-        if (n) n.read = true;
-        return commitDb(db);
+        if (n) {
+          if (n.recipientTarget === "Admin" && session?.kind !== "admin") {
+            return NextResponse.json({ error: "Admin sign-in required." }, { status: 401 });
+          }
+          if (
+            n.recipientTarget !== "Admin" &&
+            (!session || (session.kind === "member" && session.memberId !== n.recipientTarget))
+          ) {
+            return NextResponse.json({ error: "Sign in required to update notifications." }, { status: 401 });
+          }
+          n.read = true;
+        }
+        return commitDb(db, session);
       }
 
       case "apply_scholarship": {
@@ -749,7 +846,7 @@ export async function POST(req: NextRequest) {
           receiptCode: `RCPT-SCH-${suffix}`,
         };
         db.scholarshipApplications.unshift(app);
-        return commitDb(db, { application: app });
+        return commitDb(db, session, { application: app });
       }
 
       case "submit_welfare": {
@@ -762,7 +859,7 @@ export async function POST(req: NextRequest) {
           submittedAt: new Date().toISOString().slice(0, 10),
         };
         db.welfareRequests.unshift(reqItem);
-        return commitDb(db, { welfareRequest: reqItem });
+        return commitDb(db, session, { welfareRequest: reqItem });
       }
 
       case "create_donation": {
@@ -783,7 +880,7 @@ export async function POST(req: NextRequest) {
         if (summary) {
           summary.collectedInr += data.payload.amountInr;
         }
-        return commitDb(db, { donation });
+        return commitDb(db, session, { donation });
       }
 
       case "book_mentorship": {
@@ -802,7 +899,7 @@ export async function POST(req: NextRequest) {
           createdAt: new Date().toISOString().slice(0, 10),
         };
         db.mentorshipBookings.unshift(booking);
-        return commitDb(db, { booking });
+        return commitDb(db, session, { booking });
       }
 
       case "register_event": {
@@ -823,7 +920,7 @@ export async function POST(req: NextRequest) {
         };
         ev.registrationsCount += 1;
         db.eventRegistrations.unshift(reg);
-        return commitDb(db, { registration: reg });
+        return commitDb(db, session, { registration: reg });
       }
 
       case "post_opportunity": {
@@ -833,7 +930,7 @@ export async function POST(req: NextRequest) {
           isApproved: true,
         };
         db.opportunities.unshift(job);
-        return commitDb(db, { opportunity: job });
+        return commitDb(db, session, { opportunity: job });
       }
 
       case "submit_achievement": {
@@ -844,12 +941,14 @@ export async function POST(req: NextRequest) {
           featured: false,
         };
         db.news.unshift(item);
-        return commitDb(db, { newsItem: item });
+        return commitDb(db, session, { newsItem: item });
       }
 
       case "admin_update": {
-        const role = data.payload.actorRole as AdminRole;
-        const { entity, id, status, actorName } = data.payload;
+        const auth = requireAdmin();
+        if (!auth.ok) return auth.res;
+        const { actorName, actorRole } = auth;
+        const { entity, id, status } = data.payload;
         const permMap = {
           member: "manage_members",
           scholarship_app: "manage_scholarships",
@@ -858,9 +957,9 @@ export async function POST(req: NextRequest) {
           event: "manage_events",
         } as const;
 
-        if (!hasPermission(role, permMap[entity])) {
+        if (!hasPermission(actorRole, permMap[entity])) {
           return NextResponse.json(
-            { error: `Role '${role}' does not have permission (${permMap[entity]})` },
+            { error: `Role '${actorRole}' does not have permission (${permMap[entity]})` },
             { status: 403 }
           );
         }
@@ -872,7 +971,7 @@ export async function POST(req: NextRequest) {
           const s = db.scholarshipApplications.find((x) => x.id === id);
           if (s) {
             s.status = status as typeof s.status;
-            s.reviewedBy = role;
+            s.reviewedBy = actorRole;
           }
         } else if (entity === "welfare") {
           const w = db.welfareRequests.find((x) => x.id === id);
@@ -888,8 +987,8 @@ export async function POST(req: NextRequest) {
           if (e) e.isPublished = status === "Published";
         }
 
-        appendAuditLog(db, actorName, role, `Updated ${entity} status to ${status}`, id);
-        return commitDb(db);
+        appendAuditLog(db, actorName, actorRole, `Updated ${entity} status to ${status}`, id);
+        return commitDb(db, session);
       }
     }
   } catch {

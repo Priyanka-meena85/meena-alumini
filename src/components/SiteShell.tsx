@@ -20,7 +20,7 @@ import { EcaLogo } from "./EcaLogo";
 
 export function SiteShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { language, setLanguage } = usePlatform();
+  const { language, setLanguage, session } = usePlatform();
   const [mobileOpen, setMobileOpen] = useState(false);
   const t = UI_COPY[language];
 
@@ -41,24 +41,35 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen flex flex-col bg-ivory text-navy">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:rounded-md focus:bg-gold focus:text-navy focus:font-bold focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
+
       {/* Top Institutional Announcement Bar */}
       <div className="no-print bg-navy text-ivory border-b border-gold/30 text-xs py-2 px-4">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-gold text-navy font-semibold tracking-wide uppercase text-[10px]">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-gold text-navy font-semibold tracking-wide uppercase text-[10px] shrink-0">
               Notice
             </span>
-            <p className="text-ivory/90 font-medium leading-snug">{t.announcement}</p>
+            <p className="text-ivory/90 font-medium leading-snug truncate sm:whitespace-normal">{t.announcement}</p>
           </div>
-          <div className="flex items-center gap-3 text-ivory/80">
-            <Link href="/education" className="hover:text-gold transition-colors underline underline-offset-4">
+          <div className="flex items-center gap-3 text-ivory/80 shrink-0 ml-auto">
+            <Link href="/verify" className="hover:text-gold transition-colors whitespace-nowrap">
+              Verify QR
+            </Link>
+            <span className="text-gold/50">|</span>
+            <Link href="/education" className="hover:text-gold transition-colors underline underline-offset-4 whitespace-nowrap">
               Apply Now
             </Link>
             <span className="text-gold/50">|</span>
             <button
               type="button"
               onClick={() => setLanguage(language === "en" ? "hi" : "en")}
-              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded border border-gold/50 text-gold hover:bg-gold hover:text-navy transition-colors font-medium cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded border border-gold/50 text-gold hover:bg-gold hover:text-navy transition-colors font-medium cursor-pointer whitespace-nowrap"
               aria-label="Toggle language between English and Hindi"
             >
               <Languages className="w-3.5 h-3.5" />
@@ -69,33 +80,36 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
       </div>
 
       {/* Main Sticky Navigation */}
-      <header className="no-print sticky top-0 z-40 bg-ivory/95 backdrop-blur border-b border-navy/12">
+      <header className="no-print sticky top-0 z-40 bg-ivory/95 backdrop-blur-md border-b border-navy/12 shadow-[0_1px_12px_rgba(20,33,87,0.05)]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
-          <div className="flex items-center justify-between h-20 gap-4">
+          <div className="flex items-center justify-between h-[72px] gap-3">
             {/* Brand Emblem */}
-            <Link href="/" className="flex items-center gap-3 shrink-0 group">
-              <EcaLogo size={50} className="transition-transform group-hover:scale-105" />
+            <Link href="/" className="flex items-center gap-2.5 shrink-0 group">
+              <EcaLogo size={44} className="transition-transform group-hover:scale-105" />
               <div className="leading-tight">
-                <span className="block font-editorial font-bold text-base sm:text-lg text-navy tracking-tight">
+                <span className="block font-editorial font-bold text-sm sm:text-base xl:text-lg text-navy tracking-tight whitespace-nowrap">
                   ECA Meena Association
                 </span>
-                <span className="block text-[11px] uppercase tracking-[0.14em] text-navy/65 font-semibold">
-                  GECA Ajmer · Educational & Welfare Platform
+                <span className="block text-[10px] uppercase tracking-[0.12em] text-navy/65 font-semibold whitespace-nowrap">
+                  GECA Ajmer · Welfare &amp; Alumni
                 </span>
               </div>
             </Link>
 
             {/* Desktop Public Links */}
-            <nav className="hidden xl:flex items-center gap-1">
+            <nav
+              aria-label="Primary navigation"
+              className="hidden lg:flex items-center gap-0.5 xl:gap-1 bg-ivory-soft/90 border border-navy/10 rounded-xl p-1"
+            >
               {publicLinks.map((item) => {
                 const active = isActive(item.href);
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                    className={`px-2.5 xl:px-3 py-1.5 rounded-lg text-[13px] font-medium whitespace-nowrap transition-all ${
                       active
-                        ? "bg-navy text-ivory"
+                        ? "bg-navy text-ivory shadow-sm"
                         : "text-navy/80 hover:text-navy hover:bg-navy/5"
                     }`}
                   >
@@ -109,25 +123,31 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
             <div className="hidden lg:flex items-center gap-2 shrink-0">
               <Link
                 href="/portal/member"
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-semibold border transition-colors ${
+                className={`inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg text-xs font-semibold border whitespace-nowrap transition-colors ${
                   pathname.startsWith("/portal/member")
-                    ? "bg-gold text-navy border-gold"
+                    ? "bg-gold text-navy border-gold shadow-sm"
                     : "border-navy/25 text-navy hover:border-gold hover:bg-gold/15"
                 }`}
               >
-                <UserCheck className="w-3.5 h-3.5" />
-                {t.nav.memberPortal}
+                <UserCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>{t.nav.memberPortal}</span>
+                {session?.kind === "member" && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" title="Verified Member Session" />
+                )}
               </Link>
               <Link
                 href="/portal/admin"
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-semibold transition-colors ${
+                className={`inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
                   pathname.startsWith("/portal/admin")
-                    ? "bg-gold text-navy"
+                    ? "bg-gold text-navy shadow-sm"
                     : "bg-navy text-ivory hover:bg-navy-deep border border-gold/40"
                 }`}
               >
-                <ShieldCheck className="w-3.5 h-3.5 text-gold" />
-                {t.nav.adminErp}
+                <ShieldCheck className={`w-3.5 h-3.5 shrink-0 ${pathname.startsWith("/portal/admin") ? "text-navy" : "text-gold"}`} />
+                <span>{t.nav.adminErp}</span>
+                {session?.kind === "admin" && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" title="Verified Officer Session" />
+                )}
               </Link>
             </div>
 
@@ -135,8 +155,9 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => setMobileOpen((o) => !o)}
-              className="xl:hidden p-2 rounded-md border border-navy/20 text-navy hover:bg-navy/5 cursor-pointer"
+              className="lg:hidden p-2 rounded-lg border border-navy/20 text-navy hover:bg-navy/5 cursor-pointer"
               aria-label="Toggle navigation menu"
+              aria-expanded={mobileOpen}
             >
               {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -145,34 +166,45 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
 
         {/* Mobile Drawer */}
         {mobileOpen && (
-          <div className="xl:hidden border-t border-navy/10 bg-ivory px-4 py-4 space-y-2">
+          <div className="lg:hidden border-t border-navy/10 bg-ivory px-4 py-4 space-y-3 shadow-lg">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
               {publicLinks.map((item) => (
                 <Link
                   key={item.href}
                   href={item.href}
                   onClick={() => setMobileOpen(false)}
-                  className={`px-3 py-2.5 rounded-md text-sm font-medium ${
+                  className={`px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
                     isActive(item.href) ? "bg-navy text-ivory" : "text-navy hover:bg-navy/5"
                   }`}
                 >
                   {item.label}
                 </Link>
               ))}
+              <Link
+                href="/verify"
+                onClick={() => setMobileOpen(false)}
+                className={`px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                  isActive("/verify") ? "bg-navy text-ivory" : "text-navy hover:bg-navy/5"
+                }`}
+              >
+                Verify QR / Receipt
+              </Link>
             </div>
-            <div className="pt-3 border-t border-navy/10 flex flex-wrap gap-2">
+            <div className="pt-3 border-t border-navy/10 grid grid-cols-1 sm:grid-cols-2 gap-2">
               <Link
                 href="/portal/member"
                 onClick={() => setMobileOpen(false)}
-                className="flex-1 min-w-[160px] text-center px-3 py-2.5 rounded-md text-xs font-semibold bg-gold text-navy"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg text-xs font-semibold bg-gold text-navy"
               >
+                <UserCheck className="w-3.5 h-3.5" />
                 {t.nav.memberPortal}
               </Link>
               <Link
                 href="/portal/admin"
                 onClick={() => setMobileOpen(false)}
-                className="flex-1 min-w-[160px] text-center px-3 py-2.5 rounded-md text-xs font-semibold bg-navy text-ivory border border-gold/40"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg text-xs font-semibold bg-navy text-ivory border border-gold/40"
               >
+                <ShieldCheck className="w-3.5 h-3.5 text-gold" />
                 {t.nav.adminErp}
               </Link>
             </div>
@@ -181,7 +213,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1">{children}</main>
+      <main id="main-content" className="flex-1">{children}</main>
 
       {/* Institutional Footer */}
       <footer className="no-print bg-navy text-ivory border-t-4 border-gold">

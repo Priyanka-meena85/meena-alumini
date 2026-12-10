@@ -1,5 +1,6 @@
 import { createAgentUIStreamResponse } from "ai";
 import { sahayakAgent } from "@/lib/ai/sahayak-agent";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -11,6 +12,15 @@ function hasGatewayCredentials(): boolean {
 }
 
 export async function POST(request: Request) {
+  const ip = getClientIp(request);
+  const rl = checkRateLimit(`chat:${ip}`, 25, 5 * 60 * 1000);
+  if (!rl.allowed) {
+    return Response.json(
+      { error: "Too many AI requests. Please wait a moment and try again." },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+    );
+  }
+
   if (!hasGatewayCredentials()) {
     return Response.json(
       {

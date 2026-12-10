@@ -152,7 +152,7 @@ function getStatusNoticeCopy(status: ApprovalStatus): {
 }
 
 export default function MemberPortalPage() {
-  const { db, isLoaded, activeMemberId, setActiveMemberId, mutatePlatform, notify } = usePlatform();
+  const { db, isLoaded, session, loginMember, logout, activeMemberId, setActiveMemberId, mutatePlatform, notify } = usePlatform();
 
   const [panelMode, setPanelMode] = useState<PanelMode>("alumni");
   const [activeTab, setActiveTab] = useState<MemberTab>("overview");
@@ -336,18 +336,19 @@ export default function MemberPortalPage() {
     notify(`Demo OTP 2026 generated for ${match.fullName} (${match.phone}).`);
   };
 
-  const handleVerifyDemoOtp = (e: React.FormEvent) => {
+  const handleVerifyDemoOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!otpSentTo) return;
-    if (otpCode.trim() !== "2026") {
-      notify("Invalid Demo OTP. Please enter 2026.");
+    const authRes = await loginMember(otpSentTo.id, otpCode.trim());
+    if (!authRes.ok) {
+      notify(authRes.error || "Invalid Demo OTP. Please enter 2026.");
       return;
     }
     setActiveMemberId(otpSentTo.id);
     if (otpSentTo.category === "Student Member") {
       setPanelMode("student");
     }
-    notify(`Signed in as ${otpSentTo.fullName} (${otpSentTo.id}).`);
+    notify(`Signed in securely as ${otpSentTo.fullName} (${otpSentTo.id}).`);
     setOtpSentTo(null);
     setOtpPhone("");
     setOtpCode("");
@@ -693,6 +694,15 @@ export default function MemberPortalPage() {
                     <ShieldCheck className="w-3.5 h-3.5 text-gold" />
                     Public QR Verification
                   </Link>
+                )}
+                {session?.kind === "member" && (
+                  <button
+                    type="button"
+                    onClick={() => void logout()}
+                    className="px-3 py-2 rounded-lg border border-gold/50 text-xs font-semibold text-gold hover:bg-gold hover:text-navy transition-colors cursor-pointer"
+                  >
+                    Verified ({session.memberId}) · Sign Out
+                  </button>
                 )}
               </div>
             </div>

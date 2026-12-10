@@ -15,53 +15,9 @@ import {
 import { usePlatform } from "@/components/PlatformContext";
 import { QrCodeMatrix } from "@/components/QrCodeMatrix";
 import { EcaLogo } from "@/components/EcaLogo";
+import { findPublicVerificationMatch, type PublicVerificationMatch } from "@/lib/sanitize";
 
-type VerificationMatch =
-  | {
-      kind: "member";
-      code: string;
-      statusLabel: string;
-      isVerified: boolean;
-      holderName: string;
-      subtitle: string;
-      categoryLabel: string;
-      issueDate: string;
-      chapterLocation: string;
-      metaRows: { label: string; value: string }[];
-    }
-  | {
-      kind: "scholarship";
-      code: string;
-      statusLabel: string;
-      isVerified: boolean;
-      holderName: string;
-      subtitle: string;
-      categoryLabel: string;
-      issueDate: string;
-      metaRows: { label: string; value: string }[];
-    }
-  | {
-      kind: "event";
-      code: string;
-      statusLabel: string;
-      isVerified: boolean;
-      holderName: string;
-      subtitle: string;
-      categoryLabel: string;
-      issueDate: string;
-      metaRows: { label: string; value: string }[];
-    }
-  | {
-      kind: "donation";
-      code: string;
-      statusLabel: string;
-      isVerified: boolean;
-      holderName: string;
-      subtitle: string;
-      categoryLabel: string;
-      issueDate: string;
-      metaRows: { label: string; value: string }[];
-    };
+type VerificationMatch = PublicVerificationMatch;
 
 export default function PublicVerifyPage() {
   const params = useParams<{ id?: string[] | string }>();
@@ -87,115 +43,39 @@ export default function PublicVerifyPage() {
   }, [params?.id]);
 
   const [lookupCode, setLookupCode] = useState(decodedId);
+  const [remoteMatch, setRemoteMatch] = useState<VerificationMatch | null>(null);
 
   useEffect(() => {
     setLookupCode(decodedId);
   }, [decodedId]);
 
-  const match: VerificationMatch | null = useMemo(() => {
-    const query = decodedId.toLowerCase();
-    if (!query) return null;
+  const localMatch = useMemo(
+    () => findPublicVerificationMatch(db, decodedId),
+    [db, decodedId]
+  );
 
-    // 1. Check Member ID
-    const member = db.members.find((m) => m.id.toLowerCase() === query);
-    if (member) {
-      const verified = member.status === "Approved";
-      return {
-        kind: "member",
-        code: member.id,
-        statusLabel: verified ? `Verified ${member.status} Member` : `Registry Status: ${member.status}`,
-        isVerified: verified,
-        holderName: member.fullName,
-        subtitle: `${member.designation} · ${member.organization}`,
-        categoryLabel: member.category,
-        issueDate: member.joinedDate,
-        chapterLocation: `${member.city}, ${member.state}`,
-        metaRows: [
-          { label: "Membership ID", value: member.id },
-          { label: "Category", value: member.category },
-          { label: "Batch & Department", value: `${member.batchYear} · ${member.department}` },
-          { label: "Chapter City / State", value: `${member.city}, ${member.state}` },
-          { label: "Profession Group", value: member.professionGroup },
-          { label: "Enrolled Since", value: member.joinedDate },
-        ],
-      };
+  useEffect(() => {
+    if (!decodedId) {
+      setRemoteMatch(null);
+      return;
     }
+    let cancelled = false;
+    void fetch(`/api/verify?code=${encodeURIComponent(decodedId)}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { match?: VerificationMatch | null } | null) => {
+        if (!cancelled) {
+          setRemoteMatch(data?.match ?? null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setRemoteMatch(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [decodedId]);
 
-    // 2. Check Scholarship Application Receipt Code
-    const sch = db.scholarshipApplications.find((s) => s.receiptCode.toLowerCase() === query);
-    if (sch) {
-      const verified = sch.status !== "Rejected";
-      return {
-        kind: "scholarship",
-        code: sch.receiptCode,
-        statusLabel: `Official Scholarship Record · ${sch.status}`,
-        isVerified: verified,
-        holderName: sch.studentName,
-        subtitle: sch.scholarshipTitle,
-        categoryLabel: "Scholarship Certificate / Receipt",
-        issueDate: sch.submittedAt,
-        metaRows: [
-          { label: "Receipt Code", value: sch.receiptCode },
-          { label: "Application Reference", value: sch.id },
-          { label: "Program", value: sch.scholarshipTitle },
-          { label: "Batch / Year", value: sch.batchOrYear },
-          { label: "Verification Stage", value: sch.status },
-          { label: "Issued / Filed Date", value: sch.submittedAt },
-        ],
-      };
-    }
-
-    // 3. Check Event Registration Pass Code
-    const evPass = db.eventRegistrations.find((e) => e.passCode.toLowerCase() === query);
-    if (evPass) {
-      const eventInfo = db.events.find((e) => e.id === evPass.eventId);
-      return {
-        kind: "event",
-        code: evPass.passCode,
-        statusLabel: evPass.checkedIn ? "Verified Event Pass · Checked In" : "Verified Active Event Pass",
-        isVerified: true,
-        holderName: evPass.attendeeName,
-        subtitle: evPass.eventTitle,
-        categoryLabel: eventInfo?.category ?? "Association Event Pass",
-        issueDate: evPass.registeredAt,
-        metaRows: [
-          { label: "Pass Code", value: evPass.passCode },
-          { label: "Event", value: evPass.eventTitle },
-          { label: "Member Reference", value: evPass.memberId },
-          { label: "Event Schedule", value: eventInfo ? `${eventInfo.date} · ${eventInfo.time}` : "Scheduled" },
-          { label: "Venue / Mode", value: eventInfo ? `${eventInfo.venue} (${eventInfo.mode})` : "ECA Campus" },
-          { label: "Issued Date", value: evPass.registeredAt },
-        ],
-      };
-    }
-
-    // 4. Check Donation Record by receiptNo or id
-    const donation = db.donations.find(
-      (d) => d.receiptNo.toLowerCase() === query || d.id.toLowerCase() === query
-    );
-    if (donation) {
-      return {
-        kind: "donation",
-        code: donation.receiptNo,
-        statusLabel: "Verified Audited Contribution Receipt",
-        isVerified: true,
-        holderName: donation.isAnonymous ? "Anonymous Well-Wisher" : donation.donorName,
-        subtitle: `${donation.fund} — ₹${donation.amountInr.toLocaleString("en-IN")}`,
-        categoryLabel: "Official Contribution Receipt",
-        issueDate: donation.date,
-        metaRows: [
-          { label: "Receipt Number", value: donation.receiptNo },
-          { label: "Ledger Record ID", value: donation.id },
-          { label: "Designated Fund", value: donation.fund },
-          { label: "Contribution Amount", value: `₹${donation.amountInr.toLocaleString("en-IN")}` },
-          { label: "Payment Mode", value: donation.paymentMode },
-          { label: "Receipt Date", value: donation.date },
-        ],
-      };
-    }
-
-    return null;
-  }, [db, decodedId]);
+  const match = localMatch ?? remoteMatch;
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();

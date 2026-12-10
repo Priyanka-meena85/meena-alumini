@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -430,7 +430,7 @@ function EmptyState({
 }
 
 export default function AdminPortalPage() {
-  const { db, isLoaded, mutatePlatform, notify } = usePlatform();
+  const { db, isLoaded, session, sessionLoaded, loginAdmin, logout, mutatePlatform, notify } = usePlatform();
 
   // Role & Panel State
   const [activeRole, setActiveRole] = useState<AdminRole>("Super Admin");
@@ -438,6 +438,22 @@ export default function AdminPortalPage() {
   const [activePanel, setActivePanel] = useState<AdminPanelType>("super_admin");
   const [activeTab, setActiveTab] = useState<AdminSectionTab>("members");
   const [busyKey, setBusyKey] = useState<string | null>(null);
+
+  // Admin Officer Sign-In Gate State
+  const [loginRole, setLoginRole] = useState<AdminRole>("Super Admin");
+  const [loginName, setLoginName] = useState<string>(ROLE_DEFAULT_ACTORS["Super Admin"]);
+  const [loginPasscode, setLoginPasscode] = useState("");
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
+
+  useEffect(() => {
+    if (session?.kind === "admin") {
+      setActiveRole(session.role);
+      setActorName(session.actorName);
+      const nextPanel = getDefaultPanelForRole(session.role);
+      setActivePanel(nextPanel);
+    }
+  }, [session]);
 
   // Member CRM Filter & Pagination State
   const [searchQuery, setSearchQuery] = useState("");
@@ -541,18 +557,7 @@ export default function AdminPortalPage() {
     };
   }, [db.rolePermissions, activeRole]);
 
-  // Role & Panel Switching Handlers
-  const handleRoleChange = (nextRole: AdminRole) => {
-    setActiveRole(nextRole);
-    setActorName(ROLE_DEFAULT_ACTORS[nextRole] || `${nextRole} Officer`);
-    const nextPanel = getDefaultPanelForRole(nextRole);
-    setActivePanel(nextPanel);
-    const tabs = getPanelTabs(nextPanel);
-    if (!tabs.some((t) => t.id === activeTab)) {
-      setActiveTab(tabs[0].id);
-    }
-  };
-
+  // Panel Switching Handler
   const handlePanelSelect = (panel: AdminPanelType) => {
     setActivePanel(panel);
     const tabs = getPanelTabs(panel);
@@ -1129,6 +1134,111 @@ export default function AdminPortalPage() {
     [db.fundSummaries]
   );
 
+  const handleAdminSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError(null);
+    if (loginName.trim().length < 2) {
+      setLoginError("Please enter officer name (minimum 2 characters).");
+      return;
+    }
+    if (!loginPasscode.trim()) {
+      setLoginError("Please enter the Officer Passcode.");
+      return;
+    }
+    setIsLoggingIn(true);
+    const res = await loginAdmin(loginRole, loginName.trim(), loginPasscode.trim());
+    setIsLoggingIn(false);
+    if (!res.ok) {
+      setLoginError(res.error || "Authentication failed.");
+      return;
+    }
+    setLoginPasscode("");
+    notify(`Signed in securely as ${loginName.trim()} (${loginRole}).`);
+  };
+
+  if (sessionLoaded && session?.kind !== "admin") {
+    return (
+      <div className="min-h-screen bg-ivory-soft text-navy py-14 px-4">
+        <div className="max-w-lg mx-auto card-ivory rounded-2xl border-2 border-gold shadow-xl overflow-hidden">
+          <div className="bg-navy text-ivory p-6 border-b-4 border-gold">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-gold">
+              <Lock className="w-3.5 h-3.5" />
+              Protected Governance Console
+            </span>
+            <h1 className="font-editorial text-2xl font-bold mt-2">
+              Admin ERP Officer Sign-In
+            </h1>
+            <p className="text-xs text-ivory/80 mt-1.5 leading-relaxed">
+              Server-verified HMAC session authentication protects member CRM records, approvals, financial vouchers, and audit logs.
+            </p>
+          </div>
+          <form onSubmit={handleAdminSignIn} className="p-6 space-y-4 bg-ivory">
+            {loginError && (
+              <div className="rounded-lg border border-red-300 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800">
+                {loginError}
+              </div>
+            )}
+            <div>
+              <label className="block text-xs font-semibold text-navy mb-1.5">
+                Committee / Officer Role
+              </label>
+              <select
+                value={loginRole}
+                onChange={(e) => {
+                  const role = e.target.value;
+                  setLoginRole(role);
+                  setLoginName(ROLE_DEFAULT_ACTORS[role] || `${role} Officer`);
+                }}
+                className="w-full rounded-lg border border-navy/25 bg-ivory px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+              >
+                {allRoles.map((role) => (
+                  <option key={role} value={role}>
+                    {role}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-navy mb-1.5">
+                Officer Display Name
+              </label>
+              <input
+                type="text"
+                value={loginName}
+                onChange={(e) => setLoginName(e.target.value)}
+                required
+                className="w-full rounded-lg border border-navy/25 bg-ivory px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-navy mb-1.5">
+                Officer Passcode
+              </label>
+              <input
+                type="password"
+                value={loginPasscode}
+                onChange={(e) => setLoginPasscode(e.target.value)}
+                placeholder="Enter Admin ERP Passcode"
+                required
+                className="w-full rounded-lg border border-navy/25 bg-ivory px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+              />
+              <p className="text-[11px] text-navy/65 mt-1.5">
+                Default demo passcode: <code className="font-mono font-semibold">ECAMEENA-2026</code> (override via <code className="font-mono">ADMIN_PASSCODE</code> env var).
+              </p>
+            </div>
+            <button
+              type="submit"
+              disabled={isLoggingIn}
+              className="w-full btn-navy py-2.5 rounded-lg text-sm cursor-pointer disabled:opacity-60"
+            >
+              {isLoggingIn ? "Verifying Credentials..." : "Sign In to Admin ERP"}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-ivory-soft text-navy">
       {/* Top Institutional Header & Role Switcher */}
@@ -1149,42 +1259,38 @@ export default function AdminPortalPage() {
             {/* Active Role & Actor Name Controls */}
             <div className="flex flex-wrap items-center gap-2.5 bg-navy-deep border border-gold/40 rounded-xl p-2.5">
               <div className="flex flex-col">
-                <label className="text-[10px] font-bold uppercase tracking-wider text-gold px-1">
-                  Active Officer Role
-                </label>
-                <select
-                  value={activeRole}
-                  onChange={(e) => handleRoleChange(e.target.value)}
-                  className="bg-navy text-ivory border border-ivory/20 rounded-lg px-2.5 py-1.5 text-xs font-semibold focus:outline-none focus:border-gold"
-                >
-                  {allRoles.map((role) => (
-                    <option key={role} value={role}>
-                      {role}
-                    </option>
-                  ))}
-                </select>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-gold px-1">
+                  Verified Officer Role
+                </span>
+                <span className="px-2.5 py-1.5 text-xs font-semibold text-ivory">
+                  {activeRole}
+                </span>
               </div>
 
-              <div className="flex flex-col">
-                <label className="text-[10px] font-bold uppercase tracking-wider text-gold px-1">
+              <div className="flex flex-col border-l border-ivory/15 pl-2.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-gold px-1">
                   Actor Name
-                </label>
-                <input
-                  type="text"
-                  value={actorName}
-                  onChange={(e) => setActorName(e.target.value)}
-                  placeholder="Officer Name"
-                  className="bg-navy text-ivory border border-ivory/20 rounded-lg px-2.5 py-1.5 text-xs w-48 focus:outline-none focus:border-gold"
-                />
+                </span>
+                <span className="px-2.5 py-1.5 text-xs text-ivory/90">
+                  {actorName}
+                </span>
               </div>
 
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="self-end inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-ivory/25 text-xs font-semibold text-ivory hover:border-gold hover:text-gold transition-colors"
+                className="self-end inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-ivory/25 text-xs font-semibold text-ivory hover:border-gold hover:text-gold transition-colors cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5" />
                 Print
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void logout()}
+                className="self-end inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold text-navy text-xs font-bold hover:bg-gold-deep transition-colors cursor-pointer"
+              >
+                Switch / Sign Out
               </button>
             </div>
           </div>

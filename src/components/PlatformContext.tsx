@@ -1,12 +1,17 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from "react";
-import { Language, PlatformDatabase } from "@/lib/types";
+import { AdminRole, Language, PlatformDatabase } from "@/lib/types";
 import { SEED_DATABASE } from "@/lib/seed-data";
 
 const LOCAL_STORAGE_DB_KEY = "ecameena_platform_db_v1";
 
 type StorageMode = "redis" | "file" | "ephemeral";
+
+export type ClientSession =
+  | { kind: "admin"; role: AdminRole; actorName: string; exp?: number }
+  | { kind: "member"; memberId: string; fullName: string; exp?: number }
+  | null;
 
 interface ToastMessage {
   id: string;
@@ -16,11 +21,17 @@ interface ToastMessage {
 interface PlatformContextValue {
   db: PlatformDatabase;
   isLoaded: boolean;
+  session: ClientSession;
+  sessionLoaded: boolean;
   language: Language;
   setLanguage: (lang: Language) => void;
   activeMemberId: string;
   setActiveMemberId: (id: string) => void;
   refreshDb: () => Promise<void>;
+  refreshSession: () => Promise<ClientSession>;
+  loginAdmin: (role: AdminRole, actorName: string, passcode: string) => Promise<{ ok: boolean; error?: string }>;
+  loginMember: (identifier: string, otp: string) => Promise<{ ok: boolean; error?: string }>;
+  logout: () => Promise<void>;
   mutatePlatform: (action: string, payload: Record<string, unknown>) => Promise<{ ok: boolean; data?: Record<string, unknown>; error?: string }>;
   notify: (text: string) => void;
 }
@@ -54,17 +65,20 @@ function writeLocalSnapshot(nextDb: PlatformDatabase): void {
 export function PlatformProvider({ children }: { children: React.ReactNode }) {
   const [db, setDb] = useState<PlatformDatabase>(SEED_DATABASE);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [session, setSession] = useState<ClientSession>(null);
+  const [sessionLoaded, setSessionLoaded] = useState(false);
   const [language, setLanguage] = useState<Language>("en");
   const [activeMemberId, setActiveMemberId] = useState<string>("ECAM-2026-0108");
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const dbRef = useRef<PlatformDatabase>(SEED_DATABASE);
   const storageModeRef = useRef<StorageMode>("file");
+  const hasMutatedLocalRef = useRef(false);
 
-  const applyDb = useCallback((nextDb: PlatformDatabase, mode?: StorageMode) => {
+  const applyDb = useCallback((nextDb: PlatformDatabase, mode?: StorageMode, persistLocal = false) => {
     dbRef.current = nextDb;
     setDb(nextDb);
-    if ((mode ?? storageModeRef.current) === "ephemeral") {
+    if (persistLocal && (mode ?? storageModeRef.current) === "ephemeral") {
       writeLocalSnapshot(nextDb);
     }
   }, []);
@@ -77,7 +91,27 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
     }, 4200);
   }, []);
 
-  const refreshDb = useCallback(async () => {
+  const refreshSession = useCallback(async (): Promise<ClientSession> => {
+    try {
+      const res = await fetch("/api/auth/session", { cache: "no-store" });
+      if (res.ok) {
+        const json = (await res.json()) as { authenticated?: boolean; session?: ClientSession };
+        const nextSession = json.authenticated ? (json.session ?? null) : null;
+        setSession(nextSession);
+        if (nextSession?.kind === "member") {
+          setActiveMemberId(nextSession.memberId);
+        }
+        return nextSession;
+      }
+    } catch {
+      // Ignore network errors
+    } finally {
+      setSessionLoaded(true);
+    }
+    return null;
+  }, []);
+
+  const refreshDb = useCallback(async (activeSession?: ClientSession) => {
     try {
       const res = await fetch("/api/platform", { cache: "no-store" });
       if (res.ok) {
@@ -91,15 +125,23 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         const serverDb = (await res.json()) as PlatformDatabase;
         if (mode === "ephemeral") {
           const localSaved = readLocalSnapshot();
-          applyDb(localSaved ?? serverDb, mode);
+          const hasMaskedMembers = localSaved?.members?.some((m) => m.email === "masked@ecameena.org");
+          if (
+            localSaved &&
+            (hasMutatedLocalRef.current || (activeSession?.kind !== "admin" && !hasMaskedMembers))
+          ) {
+            applyDb(localSaved, mode, false);
+          } else {
+            applyDb(serverDb, mode, false);
+          }
         } else {
-          applyDb(serverDb, mode);
+          applyDb(serverDb, mode, false);
         }
       }
     } catch {
       const localSaved = readLocalSnapshot();
       if (localSaved) {
-        applyDb(localSaved, "ephemeral");
+        applyDb(localSaved, "ephemeral", false);
       }
     } finally {
       setIsLoaded(true);
@@ -107,8 +149,72 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
   }, [applyDb]);
 
   useEffect(() => {
-    refreshDb();
-  }, [refreshDb]);
+    void (async () => {
+      const currentSession = await refreshSession();
+      await refreshDb(currentSession);
+    })();
+  }, [refreshDb, refreshSession]);
+
+  const loginAdmin = useCallback(
+    async (role: AdminRole, actorName: string, passcode: string) => {
+      try {
+        const res = await fetch("/api/auth/session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mode: "admin_login", role, actorName, passcode }),
+        });
+        const json = (await res.json()) as { ok?: boolean; error?: string; session?: ClientSession };
+        if (!res.ok || !json.ok) {
+          return { ok: false, error: json.error || "Sign-in failed." };
+        }
+        const nextSession = json.session ?? null;
+        setSession(nextSession);
+        setSessionLoaded(true);
+        await refreshDb(nextSession);
+        return { ok: true };
+      } catch {
+        return { ok: false, error: "Network error during sign-in." };
+      }
+    },
+    [refreshDb]
+  );
+
+  const loginMember = useCallback(
+    async (identifier: string, otp: string) => {
+      try {
+        const res = await fetch("/api/auth/session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mode: "member_login", identifier, otp }),
+        });
+        const json = (await res.json()) as { ok?: boolean; error?: string; session?: ClientSession };
+        if (!res.ok || !json.ok) {
+          return { ok: false, error: json.error || "OTP verification failed." };
+        }
+        const nextSession = json.session ?? null;
+        setSession(nextSession);
+        setSessionLoaded(true);
+        if (nextSession?.kind === "member") {
+          setActiveMemberId(nextSession.memberId);
+        }
+        await refreshDb(nextSession);
+        return { ok: true };
+      } catch {
+        return { ok: false, error: "Network error during verification." };
+      }
+    },
+    [refreshDb]
+  );
+
+  const logout = useCallback(async () => {
+    try {
+      await fetch("/api/auth/session", { method: "DELETE" });
+    } finally {
+      setSession(null);
+      await refreshDb(null);
+      notify("Signed out of session.");
+    }
+  }, [notify, refreshDb]);
 
   const mutatePlatform = useCallback(
     async (action: string, payload: Record<string, unknown>) => {
@@ -133,7 +239,11 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
           return { ok: false, error: msg };
         }
         if (json.db) {
-          applyDb(json.db as PlatformDatabase);
+          hasMutatedLocalRef.current = true;
+          applyDb(json.db as PlatformDatabase, undefined, true);
+        }
+        if (action === "register_member") {
+          await refreshSession();
         }
         return { ok: true, data: json };
       } catch {
@@ -141,7 +251,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: "Network error" };
       }
     },
-    [applyDb, notify]
+    [applyDb, notify, refreshSession]
   );
 
   return (
@@ -149,11 +259,17 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       value={{
         db,
         isLoaded,
+        session,
+        sessionLoaded,
         language,
         setLanguage,
         activeMemberId,
         setActiveMemberId,
         refreshDb,
+        refreshSession,
+        loginAdmin,
+        loginMember,
+        logout,
         mutatePlatform,
         notify,
       }}
