@@ -20,11 +20,11 @@ export const metadata: Metadata = {
     template: `%s | ${SITE_SHORT_NAME}`,
   },
   description:
-    "One Association. One Digital Platform. Unlimited Opportunities. Scholarships, Student Welfare, Alumni Mentorship, Career Network & Transparent Governance for Engineering College Ajmer.",
+    "One Association. One Digital Platform. Unlimited Opportunities. Scholarships, Student Welfare, SANGAM-2026 Alumni & Student Directory, Mentorship & Transparent Governance for GT ECA Meena Educational & Welfare Association.",
   keywords: [
-    "ECA Meena Association",
-    "Engineering College Ajmer",
-    "GECA Ajmer Alumni",
+    "GT ECA Meena Association",
+    "ECA Meena Educational and Welfare Association",
+    "SANGAM 2026 Directory",
     "Student Scholarship Portal",
     "Student Welfare Fund",
     "Alumni Mentorship India",
@@ -37,8 +37,8 @@ export const metadata: Metadata = {
     canonical: "/",
   },
   icons: {
-    icon: "/eca-logo.png",
-    apple: "/eca-logo.png",
+    icon: "/eca-logo.jpg",
+    apple: "/eca-logo.jpg",
   },
   openGraph: {
     type: "website",
@@ -46,14 +46,14 @@ export const metadata: Metadata = {
     siteName: SITE_NAME,
     title: `${SITE_NAME} | Digital Platform`,
     description:
-      "Scholarships, confidential student welfare, verified alumni mentorship, PSU/tech career referrals, and audited fund transparency for Engineering College Ajmer.",
+      "Scholarships, confidential student welfare, SANGAM-2026 verified alumni & student directory, career referrals, and audited fund transparency.",
     url: "/",
     images: [
       {
-        url: "/eca-logo.png",
+        url: "/eca-logo.jpg",
         width: 512,
         height: 512,
-        alt: "ECA Meena Educational & Welfare Association Emblem",
+        alt: "GT ECA Meena Educational & Welfare Association Logo",
       },
     ],
   },
@@ -61,8 +61,8 @@ export const metadata: Metadata = {
     card: "summary",
     title: `${SITE_NAME} | Digital Platform`,
     description:
-      "Scholarships, student welfare, alumni mentorship & audited fund transparency for Engineering College Ajmer.",
-    images: ["/eca-logo.png"],
+      "Scholarships, student welfare, SANGAM-2026 alumni network & audited fund transparency.",
+    images: ["/eca-logo.jpg"],
   },
   robots: {
     index: true,
@@ -87,12 +87,12 @@ export default function RootLayout({
     name: SITE_NAME,
     alternateName: SITE_SHORT_NAME,
     url: siteUrl,
-    logo: `${siteUrl}/eca-logo.png`,
+    logo: `${siteUrl}/eca-logo.jpg`,
     description:
-      "Educational upliftment, student scholarships, emergency welfare support, alumni mentorship, and transparent community governance for Engineering College Ajmer.",
+      "Educational upliftment, student scholarships, emergency welfare support, SANGAM-2026 alumni mentorship, and transparent community governance for GT ECA Meena Educational & Welfare Association.",
     address: {
       "@type": "PostalAddress",
-      streetAddress: "Badliya Chouraha, NH-8, Near Engineering College Ajmer",
+      streetAddress: "Badliya Chouraha, NH-8, Ajmer",
       addressLocality: "Ajmer",
       addressRegion: "Rajasthan",
       postalCode: "305025",

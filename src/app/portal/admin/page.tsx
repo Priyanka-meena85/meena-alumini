@@ -174,6 +174,7 @@ interface MemberFormState {
   designation: string;
   professionGroup: MemberProfessionGroup;
   category: MembershipCategory;
+  address: string;
   city: string;
   state: string;
   linkedinUrl: string;
@@ -203,6 +204,7 @@ const EMPTY_MEMBER_FORM: MemberFormState = {
   designation: "",
   professionGroup: "Engineer",
   category: "Alumni Member",
+  address: "",
   city: "Jaipur",
   state: "Rajasthan",
   linkedinUrl: "",
@@ -734,6 +736,7 @@ export default function AdminPortalPage() {
       designation: m.designation,
       professionGroup: m.professionGroup,
       category: m.category,
+      address: m.address || "",
       city: m.city,
       state: m.state,
       linkedinUrl: m.linkedinUrl || "",
@@ -757,12 +760,12 @@ export default function AdminPortalPage() {
       notify("Full name must be at least 2 characters.");
       return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(memberForm.email.trim())) {
+    if (memberForm.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(memberForm.email.trim())) {
       notify("Please enter a valid email address.");
       return;
     }
-    if (memberForm.phone.trim().length < 8) {
-      notify("Please enter a valid phone number.");
+    if (!memberForm.email.trim() && memberForm.phone.trim().length < 8) {
+      notify("Please provide an email address or a valid mobile number.");
       return;
     }
     if (
@@ -795,6 +798,7 @@ export default function AdminPortalPage() {
       designation: memberForm.designation.trim(),
       professionGroup: memberForm.professionGroup,
       category: memberForm.category,
+      address: memberForm.address.trim() || undefined,
       city: memberForm.city.trim() || "Jaipur",
       state: memberForm.state.trim() || "Rajasthan",
       linkedinUrl: memberForm.linkedinUrl.trim() || undefined,
@@ -825,7 +829,7 @@ export default function AdminPortalPage() {
         actorName: actorName.trim() || activeRole,
         actorRole: activeRole,
         status: memberForm.status,
-        college: "Engineering College Ajmer",
+        college: "GT ECA Meena Educational & Welfare Association",
         ...commonPayload,
       });
       if (res.ok) {
@@ -3480,6 +3484,16 @@ export default function AdminPortalPage() {
                   required
                   value={memberForm.designation}
                   onChange={(e) => setMemberForm((f) => ({ ...f, designation: e.target.value }))}
+                  className="w-full px-2.5 py-1.5 bg-ivory-soft border border-navy/20 rounded-lg text-navy"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-navy/65 mb-1">Full Address</label>
+                <input
+                  type="text"
+                  value={memberForm.address}
+                  onChange={(e) => setMemberForm((f) => ({ ...f, address: e.target.value }))}
+                  placeholder="Village / Post / Tehsil / District"
                   className="w-full px-2.5 py-1.5 bg-ivory-soft border border-navy/20 rounded-lg text-navy"
                 />
               </div>

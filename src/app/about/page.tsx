@@ -27,9 +27,7 @@ export default function AboutPage() {
             Governance, Vision & Constitutional Mandate
           </h1>
           <p className="text-ivory/80 max-w-3xl mt-4 leading-relaxed">
-            Built to complement Engineering College Ajmer (ecajmer.ac.in) and the Alumni Association (aaeca.org.in) by
-            delivering structured student scholarships, emergency welfare support, mentorship, and transparent fund
-            stewardship.
+            Built exclusively for the GT ECA Meena Educational &amp; Welfare Association (&ldquo;SANGAM—2026&rdquo;) to unite pass-out seniors, current seniors, and incoming engineering students through structured scholarships, emergency welfare support, mentorship, and transparent fund stewardship.
           </p>
         </div>
       </section>

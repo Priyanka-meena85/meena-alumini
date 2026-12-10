@@ -82,6 +82,7 @@ export interface Member {
   designation: string;
   professionGroup: MemberProfessionGroup;
   category: MembershipCategory;
+  address?: string;
   city: string;
   state: string;
   linkedinUrl?: string;

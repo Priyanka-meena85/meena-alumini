@@ -43,18 +43,24 @@ function cloneSeed(): PlatformDatabase {
 
 export function hydrateDatabase(rawDb: Partial<PlatformDatabase>): PlatformDatabase {
   const seed = cloneSeed();
-  const members: Member[] = (rawDb.members ?? seed.members).map((m) => {
+  const baseMembers = Array.isArray(rawDb.members) ? rawDb.members : seed.members;
+  const existingIds = new Set(baseMembers.map((m) => m.id));
+  // Ensure newly added SANGAM-2026 directory entries appear in existing persisted DBs
+  const missingSeedMembers = seed.members.filter((m) => m.id.startsWith("SGM-") && !existingIds.has(m.id));
+  const combinedMembers = [...baseMembers, ...missingSeedMembers];
+
+  const members: Member[] = combinedMembers.map((m) => {
     const passing = m.passingYear || m.batchYear || "2026";
-    const adm = m.admissionYear || String(Math.max(1996, Number(passing) - 4 || 2022));
+    const adm = m.admissionYear || String(Math.max(1994, Number(passing) - 4 || 2022));
     const hydrated: Member = {
       ...m,
-      college: m.college || "Engineering College Ajmer",
+      college: m.college || "GT ECA Meena Educational & Welfare Association",
       admissionYear: adm,
       passingYear: passing,
       batchYear: m.batchYear || passing,
       degree: m.degree || "B.Tech",
-      mobileVerified: typeof m.mobileVerified === "boolean" ? m.mobileVerified : true,
-      emailVerified: typeof m.emailVerified === "boolean" ? m.emailVerified : true,
+      mobileVerified: typeof m.mobileVerified === "boolean" ? m.mobileVerified : Boolean(m.phone?.trim()),
+      emailVerified: typeof m.emailVerified === "boolean" ? m.emailVerified : Boolean(m.email?.trim()),
       history:
         Array.isArray(m.history) && m.history.length > 0
           ? m.history

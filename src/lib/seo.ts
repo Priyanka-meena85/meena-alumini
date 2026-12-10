@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
-export const SITE_NAME = "ECA Meena Educational & Welfare Association";
-export const SITE_SHORT_NAME = "ECA Meena Association";
+export const SITE_NAME = "GT ECA Meena Educational & Welfare Association";
+export const SITE_SHORT_NAME = "GT ECA Meena Association";
 
 export function getSiteUrl(): string {
   const configured =
@@ -32,9 +32,9 @@ export function buildPageMetadata({
     title,
     description,
     keywords: [
-      "ECA Meena Association",
-      "Engineering College Ajmer",
-      "GECA Alumni",
+      "GT ECA Meena Association",
+      "ECA Meena Welfare Association",
+      "SANGAM 2026 Alumni Directory",
       "Student Scholarships Rajasthan",
       "Student Welfare",
       ...keywords,
@@ -50,10 +50,10 @@ export function buildPageMetadata({
       url: path,
       images: [
         {
-          url: "/eca-logo.png",
+          url: "/eca-logo.jpg",
           width: 512,
           height: 512,
-          alt: "Engineering College Ajmer Meena Association Emblem",
+          alt: "GT ECA Meena Educational and Welfare Association Logo",
         },
       ],
     },
@@ -61,7 +61,7 @@ export function buildPageMetadata({
       card: "summary",
       title: `${title} | ${SITE_SHORT_NAME}`,
       description,
-      images: ["/eca-logo.png"],
+      images: ["/eca-logo.jpg"],
     },
     robots: noIndex
       ? { index: false, follow: false }

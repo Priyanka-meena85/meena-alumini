@@ -88,10 +88,10 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
               <EcaLogo size={44} className="transition-transform group-hover:scale-105" />
               <div className="leading-tight">
                 <span className="block font-editorial font-bold text-sm sm:text-base xl:text-lg text-navy tracking-tight whitespace-nowrap">
-                  ECA Meena Association
+                  GT ECA Meena Association
                 </span>
                 <span className="block text-[10px] uppercase tracking-[0.12em] text-navy/65 font-semibold whitespace-nowrap">
-                  GECA Ajmer · Welfare &amp; Alumni
+                  Educational &amp; Welfare Association
                 </span>
               </div>
             </Link>
@@ -223,13 +223,13 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
               <div className="flex items-center gap-3.5 mb-4">
                 <EcaLogo size={56} />
                 <div>
-                  <h3 className="font-editorial font-bold text-lg text-ivory">ECA Meena Association</h3>
-                  <p className="text-xs text-gold uppercase tracking-wider">GECA Ajmer Community Portal</p>
+                  <h3 className="font-editorial font-bold text-lg text-ivory">GT ECA Meena Association</h3>
+                  <p className="text-xs text-gold uppercase tracking-wider">Educational &amp; Welfare Association</p>
                 </div>
               </div>
               <p className="text-sm text-ivory/75 leading-relaxed mb-4">
                 Complementary educational development, student scholarship, mentorship, and transparent social welfare
-                platform connecting Engineering College Ajmer Meena students, alumni, and professionals.
+                platform connecting GT ECA Meena students, alumni, officers, and professionals.
               </p>
               <p className="text-xs text-gold/90 italic">
                 &ldquo;One Association. One Digital Platform. Unlimited Opportunities.&rdquo;
@@ -309,7 +309,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
               <ul className="space-y-3 text-sm text-ivory/80">
                 <li className="flex items-start gap-2.5">
                   <MapPin className="w-4 h-4 text-gold shrink-0 mt-0.5" />
-                  <span>Badliya Chouraha, NH-8, Near Engineering College Ajmer, Ajmer, Rajasthan 305025</span>
+                  <span>Badliya Chouraha, NH-8, Ajmer, Rajasthan 305025</span>
                 </li>
                 <li className="flex items-center gap-2.5">
                   <Mail className="w-4 h-4 text-gold shrink-0" />
@@ -333,12 +333,10 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
 
           <div className="mt-12 pt-6 border-t border-ivory/15 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-ivory/65">
             <p>
-              © 2026 ECA Meena Educational & Welfare Association. Built with strict privacy & role-based governance.
+              © 2026 GT ECA Meena Educational &amp; Welfare Association. Built with strict privacy &amp; role-based governance.
             </p>
             <p>
-              Independent Alumni & Community Welfare Platform complementing{" "}
-              <span className="text-ivory/90">ecajmer.ac.in</span> &{" "}
-              <span className="text-ivory/90">aaeca.org.in</span>.
+              &ldquo;Jai Meenesh&rdquo; · SANGAM—2026 Alumni &amp; Student Welfare Digital Network.
             </p>
           </div>
         </div>

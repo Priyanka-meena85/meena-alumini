@@ -2,7 +2,7 @@
 @import "tailwindcss";
 
 @theme {
-  /* Strict 3-Color GECA Institutional Palette: GECA Royal Blue (Primary), Clean Institutional White (Secondary), Heritage Gold (Premium Accent) */
+  /* Strict 3-Color GT ECA Meena Institutional Palette: Royal Blue (Primary), Clean Institutional White (Secondary), Heritage Gold (Premium Accent) */
   --color-navy: #142157;
   --color-navy-deep: #0D163E;
   --color-ivory: #FFFFFF;

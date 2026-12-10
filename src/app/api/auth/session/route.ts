@@ -103,15 +103,20 @@ export async function POST(req: NextRequest) {
   }
 
   const db = await readDatabase();
+  const rawTrimmed = data.identifier.trim().toLowerCase();
   const cleaned = data.identifier.replace(/\s+/g, "").toLowerCase();
   const digits = data.identifier.replace(/\D/g, "").slice(-10);
 
   const member = db.members.find((m) => {
-    const phoneDigits = m.phone.replace(/\D/g, "").slice(-10);
+    const phoneDigitsList = m.phone
+      .split(",")
+      .map((p) => p.replace(/\D/g, "").slice(-10))
+      .filter((p) => p.length >= 8);
     return (
       m.id.toLowerCase() === cleaned ||
-      m.email.toLowerCase() === cleaned ||
-      (digits.length >= 8 && phoneDigits === digits)
+      (m.email && m.email.toLowerCase() === cleaned) ||
+      m.fullName.trim().toLowerCase() === rawTrimmed ||
+      (digits.length >= 8 && phoneDigitsList.includes(digits))
     );
   });
 

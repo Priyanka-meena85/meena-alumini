@@ -221,12 +221,12 @@ export default function HomePage() {
               Purpose & Identity
             </span>
             <h2 className="font-editorial text-3xl sm:text-4xl font-bold text-navy mt-2">
-              Complementing Engineering College Ajmer & AAECA with Actionable Welfare
+              GT ECA Meena Educational &amp; Welfare Association — SANGAM 2026
             </h2>
             <p className="text-navy/75 mt-3 leading-relaxed">
-              While institutional portals share academic notices and general alumni news, ECA Meena Educational & Welfare
-              Association focuses directly on student scholarships, emergency assistance, career referrals, 1-on-1
-              mentorship, and transparent community upliftment.
+              &ldquo;Jai Meenesh&rdquo; — Uniting every batch from 1998 to 2025, GT ECA Meena Educational &amp; Welfare
+              Association connects pass-out seniors, current seniors, and incoming engineering students for scholarships,
+              emergency assistance, career referrals, 1-on-1 mentorship, and transparent community upliftment.
             </p>
           </div>
 
@@ -326,7 +326,7 @@ export default function HomePage() {
                 </div>
               </div>
               <p className="text-sm text-ivory/80 leading-relaxed">
-                &ldquo;No deserving student at Engineering College Ajmer or within our wider community should pause their
+                &ldquo;No deserving student at GT ECA Meena or within our wider community should pause their
                 education for lack of exam fees, mentorship, or timely guidance. This digital platform ensures every
                 rupee donated and every application submitted is transparent, dignified, and accountable.&rdquo;
               </p>

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from "react";
-import { AdminRole, Language, PlatformDatabase } from "@/lib/types";
+import { AdminRole, Language, Member, PlatformDatabase } from "@/lib/types";
 import { SEED_DATABASE } from "@/lib/seed-data";
 
 const LOCAL_STORAGE_DB_KEY = "ecameena_platform_db_v1";
@@ -38,6 +38,12 @@ interface PlatformContextValue {
 
 const PlatformContext = createContext<PlatformContextValue | null>(null);
 
+function mergeSeedMembers(members: Member[]): Member[] {
+  const existingIds = new Set(members.map((m) => m.id));
+  const missing = SEED_DATABASE.members.filter((m) => !existingIds.has(m.id));
+  return missing.length > 0 ? [...members, ...missing] : members;
+}
+
 function readLocalSnapshot(): PlatformDatabase | null {
   if (typeof window === "undefined") return null;
   try {
@@ -45,7 +51,11 @@ function readLocalSnapshot(): PlatformDatabase | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<PlatformDatabase>;
     if (Array.isArray(parsed.members) && Array.isArray(parsed.scholarships)) {
-      return { ...SEED_DATABASE, ...parsed } as PlatformDatabase;
+      return {
+        ...SEED_DATABASE,
+        ...parsed,
+        members: mergeSeedMembers(parsed.members as Member[]),
+      } as PlatformDatabase;
     }
   } catch {
     // Ignore storage read errors

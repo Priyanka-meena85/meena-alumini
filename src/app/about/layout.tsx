@@ -3,9 +3,9 @@ import { buildPageMetadata } from "@/lib/seo";
 export const metadata = buildPageMetadata({
   title: "About & Governance",
   description:
-    "Mission, executive committee structure, 11-role RBAC governance, and institutional transparency of the ECA Meena Educational & Welfare Association at Engineering College Ajmer.",
+    "Mission, executive committee structure, 11-role RBAC governance, and institutional transparency of the GT ECA Meena Educational & Welfare Association.",
   path: "/about",
-  keywords: ["Executive Committee", "Governance", "GECA Ajmer"],
+  keywords: ["Executive Committee", "Governance", "GT ECA Meena Association"],
 });
 
 export default function AboutLayout({ children }: { children: React.ReactNode }) {

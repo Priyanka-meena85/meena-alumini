@@ -10,20 +10,20 @@ interface EcaLogoProps {
 }
 
 /**
- * Official Engineering College, Ajmer circular emblem without any extra box background.
+ * Official GT ECA Meena Educational & Welfare Association emblem.
  */
 export function EcaLogo({
   size = 48,
   className = "",
-  alt = "Engineering College Ajmer Emblem",
+  alt = "GT ECA Meena Educational and Welfare Association Logo",
 }: EcaLogoProps) {
   return (
     <Image
-      src="/eca-logo.png"
+      src="/eca-logo.jpg"
       alt={alt}
       width={size}
       height={size}
-      className={`object-contain rounded-full shrink-0 select-none ${className}`}
+      className={`object-contain rounded-xl bg-white shrink-0 select-none ${className}`}
       style={{ width: size, height: size }}
     />
   );

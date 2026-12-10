@@ -158,11 +158,18 @@ export default function MemberPortalPage() {
   const [activeTab, setActiveTab] = useState<MemberTab>("overview");
   const [showCertificateModal, setShowCertificateModal] = useState(false);
 
-  // Sync initial panelMode with ?panel=student query parameter safely
+  // Sync initial panelMode, tab, and member selection with URL query parameters
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     const panelParam = params.get("panel");
+    const tabParam = params.get("tab");
+    const memberParam = params.get("member");
+    const editParam = params.get("edit");
+
+    if (memberParam) {
+      setActiveMemberId(memberParam);
+    }
     if (panelParam === "student") {
       setPanelMode("student");
       setActiveTab("applications");
@@ -170,7 +177,14 @@ export default function MemberPortalPage() {
       setPanelMode("alumni");
       setActiveTab("overview");
     }
-  }, []);
+    if (tabParam === "register") {
+      setActiveTab("register");
+    }
+    if (editParam === "1") {
+      setActiveTab("overview");
+      setIsEditingProfile(true);
+    }
+  }, [setActiveMemberId]);
 
   // Mobile OTP Demo Login state
   const [otpPhone, setOtpPhone] = useState("");
@@ -180,15 +194,28 @@ export default function MemberPortalPage() {
   // Inline Edit Profile state
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [inlineEditOtp, setInlineEditOtp] = useState("2026");
   const [editForm, setEditForm] = useState({
+    fullName: "",
+    phone: "",
+    email: "",
+    department: "",
+    admissionYear: "",
+    passingYear: "",
+    degree: "",
     occupation: "",
     organization: "",
     designation: "",
+    professionGroup: "Engineer" as MemberProfessionGroup,
+    address: "",
     city: "",
     state: "",
     linkedinUrl: "",
     skillsText: "",
     bio: "",
+    isMentor: false,
+    isBloodDonor: false,
+    bloodGroup: "",
     privacyPublicDirectory: true,
   });
 
@@ -201,7 +228,7 @@ export default function MemberPortalPage() {
     mobileVerified: false,
     email: "",
     emailVerified: false,
-    college: "Engineering College Ajmer",
+    college: "GT ECA Meena Educational & Welfare Association",
     department: "CSE",
     admissionYear: "2020",
     passingYear: "2024",
@@ -211,6 +238,7 @@ export default function MemberPortalPage() {
     designation: "",
     professionGroup: "Engineer" as MemberProfessionGroup,
     category: "Alumni Member" as MembershipCategory,
+    address: "",
     city: "",
     state: "Rajasthan",
     linkedinUrl: "",
@@ -241,17 +269,28 @@ export default function MemberPortalPage() {
   useEffect(() => {
     if (!activeMember) return;
     setEditForm({
+      fullName: activeMember.fullName || "",
+      phone: activeMember.phone === "Verified" ? "" : activeMember.phone || "",
+      email: activeMember.email === "masked@ecameena.org" ? "" : activeMember.email || "",
+      department: activeMember.department || "CSE",
+      admissionYear: activeMember.admissionYear || "2020",
+      passingYear: activeMember.passingYear || activeMember.batchYear || "2024",
+      degree: activeMember.degree || "B.Tech",
       occupation: activeMember.occupation || "",
       organization: activeMember.organization || "",
       designation: activeMember.designation || "",
+      professionGroup: activeMember.professionGroup || "Engineer",
+      address: activeMember.address || "",
       city: activeMember.city || "",
       state: activeMember.state || "",
       linkedinUrl: activeMember.linkedinUrl || "",
       skillsText: (activeMember.skills || []).join(", "),
       bio: activeMember.bio || "",
+      isMentor: Boolean(activeMember.isMentor),
+      isBloodDonor: Boolean(activeMember.isBloodDonor),
+      bloodGroup: activeMember.bloodGroup || "",
       privacyPublicDirectory: activeMember.privacyPublicDirectory,
     });
-    setIsEditingProfile(false);
   }, [activeMember]);
 
   const memberScholarships = useMemo(() => {
@@ -316,24 +355,27 @@ export default function MemberPortalPage() {
 
   const handleSendDemoOtp = (e: React.FormEvent) => {
     e.preventDefault();
+    const rawTrimmed = otpPhone.trim().toLowerCase();
     const cleaned = otpPhone.replace(/\s+/g, "").toLowerCase();
     if (!cleaned) {
-      notify("Enter a Mobile number, Email, or ECAM ID.");
+      notify("Enter a Name, Mobile number, Email, or Member ID.");
       return;
     }
     const match = db.members.find(
       (m) =>
         m.id.toLowerCase() === cleaned ||
-        m.phone.replace(/\s+/g, "").toLowerCase().includes(cleaned) ||
-        m.email.toLowerCase() === cleaned
+        m.fullName.trim().toLowerCase() === rawTrimmed ||
+        m.fullName.trim().toLowerCase().includes(rawTrimmed) ||
+        (m.phone && m.phone !== "Verified" && m.phone.replace(/\s+/g, "").toLowerCase().includes(cleaned)) ||
+        (m.email && m.email !== "masked@ecameena.org" && m.email.toLowerCase() === cleaned)
     );
     if (!match) {
-      notify("No profile matched that Mobile, Email, or ECAM ID. Try selecting from the switcher.");
+      notify("No profile matched that Name, Mobile, Email, or ID. Try selecting from the switcher.");
       return;
     }
     setOtpSentTo(match);
     setOtpCode("2026");
-    notify(`Demo OTP 2026 generated for ${match.fullName} (${match.phone}).`);
+    notify(`Demo OTP 2026 generated for ${match.fullName} (${match.id}).`);
   };
 
   const handleVerifyDemoOtp = async (e: React.FormEvent) => {
@@ -355,33 +397,62 @@ export default function MemberPortalPage() {
     setActiveTab("overview");
   };
 
+  const needsEditAuth =
+    !session || (session.kind === "member" && session.memberId !== activeMember?.id);
+
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeMember) return;
     setIsSavingProfile(true);
+
+    if (needsEditAuth) {
+      const authRes = await loginMember(activeMember.id, inlineEditOtp.trim() || "2026");
+      if (!authRes.ok) {
+        setIsSavingProfile(false);
+        notify(authRes.error || "Please enter valid OTP (2026) to verify ownership.");
+        return;
+      }
+    }
+
     const skills = editForm.skillsText
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
 
+    const updates: Record<string, unknown> = {
+      fullName: editForm.fullName.trim(),
+      department: editForm.department.trim() || activeMember.department,
+      admissionYear: editForm.admissionYear.trim() || activeMember.admissionYear,
+      passingYear: editForm.passingYear.trim() || activeMember.passingYear,
+      batchYear: editForm.passingYear.trim() || activeMember.batchYear,
+      degree: editForm.degree.trim() || activeMember.degree,
+      qualification: `${editForm.degree.trim() || "B.Tech"} (${editForm.department.trim() || activeMember.department})`,
+      occupation: editForm.occupation.trim(),
+      organization: editForm.organization.trim(),
+      designation: editForm.designation.trim(),
+      professionGroup: editForm.professionGroup,
+      address: editForm.address.trim() || undefined,
+      city: editForm.city.trim(),
+      state: editForm.state.trim(),
+      linkedinUrl: editForm.linkedinUrl.trim() || undefined,
+      skills,
+      bio: editForm.bio.trim(),
+      isMentor: editForm.isMentor,
+      isBloodDonor: editForm.isBloodDonor,
+      bloodGroup: editForm.bloodGroup.trim() || undefined,
+      privacyPublicDirectory: editForm.privacyPublicDirectory,
+    };
+    if (editForm.phone.trim()) updates.phone = editForm.phone.trim();
+    if (editForm.email.trim()) updates.email = editForm.email.trim();
+
     const res = await mutatePlatform("member_update_self", {
       id: activeMember.id,
-      updates: {
-        occupation: editForm.occupation.trim(),
-        organization: editForm.organization.trim(),
-        designation: editForm.designation.trim(),
-        city: editForm.city.trim(),
-        state: editForm.state.trim(),
-        linkedinUrl: editForm.linkedinUrl.trim() || undefined,
-        skills,
-        bio: editForm.bio.trim(),
-        privacyPublicDirectory: editForm.privacyPublicDirectory,
-      },
+      updates,
     });
     setIsSavingProfile(false);
     if (res.ok) {
       setIsEditingProfile(false);
-      notify("Self-service profile & completion meter updated.");
+      notify("Profile details updated & synced to directory.");
     }
   };
 
@@ -419,6 +490,10 @@ export default function MemberPortalPage() {
   const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setRegError(null);
+    if (!regForm.phone.trim() && !regForm.email.trim()) {
+      setRegError("Please enter at least a mobile number or an email address.");
+      return;
+    }
     setIsSubmittingReg(true);
 
     const skills = regForm.skillsText
@@ -437,20 +512,21 @@ export default function MemberPortalPage() {
       mobileVerified: regForm.mobileVerified,
       email: regForm.email.trim(),
       emailVerified: regForm.emailVerified,
-      college: regForm.college.trim() || "Engineering College Ajmer",
+      college: regForm.college.trim() || "GT ECA Meena Educational & Welfare Association",
       department: regForm.department,
       admissionYear,
       passingYear,
       batchYear: passingYear,
       degree: regForm.degree,
       qualification: `${regForm.degree} (${regForm.department})`,
-      occupation: regForm.occupation.trim(),
-      organization: regForm.organization.trim(),
-      designation: regForm.designation.trim(),
+      occupation: regForm.occupation.trim() || "Member",
+      organization: regForm.organization.trim() || "GT ECA Meena Association",
+      designation: regForm.designation.trim() || "Member",
       professionGroup: regForm.professionGroup,
       category: regForm.category,
-      city: regForm.city.trim(),
-      state: regForm.state.trim(),
+      address: regForm.address.trim() || undefined,
+      city: regForm.city.trim() || "Ajmer",
+      state: regForm.state.trim() || "Rajasthan",
       linkedinUrl: regForm.linkedinUrl.trim() || undefined,
       skills,
       bio: regForm.bio.trim(),
@@ -488,7 +564,7 @@ export default function MemberPortalPage() {
         mobileVerified: false,
         email: "",
         emailVerified: false,
-        college: "Engineering College Ajmer",
+        college: "GT ECA Meena Educational & Welfare Association",
         department: "CSE",
         admissionYear: "2020",
         passingYear: "2024",
@@ -498,6 +574,7 @@ export default function MemberPortalPage() {
         designation: "",
         professionGroup: "Engineer",
         category: "Alumni Member",
+        address: "",
         city: "",
         state: "Rajasthan",
         linkedinUrl: "",
@@ -1150,7 +1227,108 @@ export default function MemberPortalPage() {
                 {/* Inline Edit Profile Form OR Read-only Profile View */}
                 {isEditingProfile ? (
                   <form onSubmit={handleSaveProfile} className="space-y-4 pt-2 border-t border-navy/10">
+                    {needsEditAuth && (
+                      <div className="bg-navy text-ivory rounded-xl p-3.5 border border-gold/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="text-xs">
+                          <p className="font-bold text-gold uppercase tracking-wider text-[10px]">
+                            Quick Profile Ownership Verification
+                          </p>
+                          <p className="text-ivory/85 mt-0.5">
+                            Confirm OTP (<code className="font-mono font-bold text-gold">2026</code>) when saving to unlock and update {activeMember.fullName}&rsquo;s details.
+                          </p>
+                        </div>
+                        <input
+                          type="text"
+                          value={inlineEditOtp}
+                          onChange={(e) => setInlineEditOtp(e.target.value)}
+                          placeholder="OTP: 2026"
+                          aria-label="Profile verification OTP"
+                          className="w-28 bg-navy-deep border border-gold/60 rounded-lg px-3 py-1.5 text-xs font-mono font-bold text-gold focus:outline-none"
+                        />
+                      </div>
+                    )}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-[11px] font-bold uppercase tracking-wider text-navy/70 mb-1">
+                          Full Name *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          minLength={2}
+                          value={editForm.fullName}
+                          onChange={(e) => setEditForm({ ...editForm, fullName: e.target.value })}
+                          className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold uppercase tracking-wider text-navy/70 mb-1">
+                          Contact Mobile
+                        </label>
+                        <input
+                          type="text"
+                          value={editForm.phone}
+                          onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
+                          placeholder="+91 98XXXXXXXX"
+                          className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold uppercase tracking-wider text-navy/70 mb-1">
+                          Email Address
+                        </label>
+                        <input
+                          type="email"
+                          value={editForm.email}
+                          onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+                          placeholder="name@example.com"
+                          className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold uppercase tracking-wider text-navy/70 mb-1">
+                          Branch / Department *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={editForm.department}
+                          onChange={(e) => setEditForm({ ...editForm, department: e.target.value })}
+                          className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold uppercase tracking-wider text-navy/70 mb-1">
+                          Batch / Passing Year *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={editForm.passingYear}
+                          onChange={(e) => setEditForm({ ...editForm, passingYear: e.target.value })}
+                          className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold uppercase tracking-wider text-navy/70 mb-1">
+                          Profession Group
+                        </label>
+                        <select
+                          value={editForm.professionGroup}
+                          onChange={(e) =>
+                            setEditForm({ ...editForm, professionGroup: e.target.value as MemberProfessionGroup })
+                          }
+                          className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                        >
+                          <option value="Engineer">Engineer</option>
+                          <option value="Government Officer">Government Officer</option>
+                          <option value="Entrepreneur">Entrepreneur</option>
+                          <option value="Teacher / Professor">Teacher / Professor</option>
+                          <option value="Doctor">Doctor</option>
+                          <option value="Corporate Professional">Corporate Professional</option>
+                          <option value="Student">Student</option>
+                        </select>
+                      </div>
                       <div>
                         <label className="block text-[11px] font-bold uppercase tracking-wider text-navy/70 mb-1">
                           Occupation *
@@ -1202,6 +1380,18 @@ export default function MemberPortalPage() {
                           className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
                         />
                       </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-[11px] font-bold uppercase tracking-wider text-navy/70 mb-1">
+                          Full Address
+                        </label>
+                        <input
+                          type="text"
+                          value={editForm.address}
+                          onChange={(e) => setEditForm({ ...editForm, address: e.target.value })}
+                          placeholder="Village / Colony, Tehsil, District..."
+                          className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                        />
+                      </div>
                       <div>
                         <label className="block text-[11px] font-bold uppercase tracking-wider text-navy/70 mb-1">
                           City *
@@ -1209,7 +1399,7 @@ export default function MemberPortalPage() {
                         <input
                           type="text"
                           required
-                          minLength={2}
+                          minLength={1}
                           value={editForm.city}
                           onChange={(e) => setEditForm({ ...editForm, city: e.target.value })}
                           className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
@@ -1222,12 +1412,40 @@ export default function MemberPortalPage() {
                         <input
                           type="text"
                           required
-                          minLength={2}
+                          minLength={1}
                           value={editForm.state}
                           onChange={(e) => setEditForm({ ...editForm, state: e.target.value })}
                           className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
                         />
                       </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <label className="flex items-center gap-2 text-xs font-semibold text-navy bg-ivory-soft p-2.5 rounded-lg border border-navy/12 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={editForm.isMentor}
+                          onChange={(e) => setEditForm({ ...editForm, isMentor: e.target.checked })}
+                          className="accent-navy"
+                        />
+                        <span>Available as Mentor</span>
+                      </label>
+                      <label className="flex items-center gap-2 text-xs font-semibold text-navy bg-ivory-soft p-2.5 rounded-lg border border-navy/12 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={editForm.isBloodDonor}
+                          onChange={(e) => setEditForm({ ...editForm, isBloodDonor: e.target.checked })}
+                          className="accent-navy"
+                        />
+                        <span>Blood Donor Volunteer</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={editForm.bloodGroup}
+                        onChange={(e) => setEditForm({ ...editForm, bloodGroup: e.target.value })}
+                        placeholder="Blood Group (e.g. O+)"
+                        className="bg-ivory-soft border border-navy/20 rounded-lg px-3 py-2 text-xs text-navy focus:outline-none focus:border-gold"
+                      />
                     </div>
 
                     <div>
@@ -2100,8 +2318,8 @@ export default function MemberPortalPage() {
                   Register as Alumni / Member
                 </h2>
                 <p className="text-sm text-navy/75 mt-1.5">
-                  Complete your alumni or student details to register in the Association CRM. Your new profile starts in{" "}
-                  <strong>Pending</strong> status until Membership Coordinator approval activates your QR Digital ID.
+                  Add yourself to the GT ECA Meena Educational &amp; Welfare Association directory. Your profile is
+                  activated immediately so you can view your Digital ID and edit or update your details anytime.
                 </p>
               </div>
 
@@ -2166,7 +2384,7 @@ export default function MemberPortalPage() {
                   <div className="bg-ivory-soft rounded-xl p-4 border border-navy/12 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <label className="text-xs font-bold uppercase tracking-wider text-navy/75">
-                        Phone / WhatsApp *
+                        Phone / WhatsApp
                       </label>
                       <span
                         className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
@@ -2179,8 +2397,6 @@ export default function MemberPortalPage() {
                     <div className="flex items-center gap-2">
                       <input
                         type="text"
-                        required
-                        minLength={8}
                         value={regForm.phone}
                         onChange={(e) =>
                           setRegForm({ ...regForm, phone: e.target.value, mobileVerified: false })
@@ -2201,7 +2417,7 @@ export default function MemberPortalPage() {
                   <div className="bg-ivory-soft rounded-xl p-4 border border-navy/12 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <label className="text-xs font-bold uppercase tracking-wider text-navy/75">
-                        Email Address *
+                        Email Address
                       </label>
                       <span
                         className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
@@ -2214,10 +2430,9 @@ export default function MemberPortalPage() {
                     <div className="flex items-center gap-2">
                       <input
                         type="email"
-                        required
                         value={regForm.email}
                         onChange={(e) => setRegForm({ ...regForm, email: e.target.value })}
-                        placeholder="kavita.meena@ecameena.org"
+                        placeholder="member@ecameena.org (optional if phone entered)"
                         className="flex-1 bg-ivory border border-navy/20 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
                       />
                       <button
@@ -2331,26 +2546,22 @@ export default function MemberPortalPage() {
                   </div>
                   <div>
                     <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
-                      Organization *
+                      Organization
                     </label>
                     <input
                       type="text"
-                      required
-                      minLength={1}
                       value={regForm.organization}
                       onChange={(e) => setRegForm({ ...regForm, organization: e.target.value })}
-                      placeholder="Engineering College Ajmer / Company"
+                      placeholder="Organization / Dept / Company"
                       className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3.5 py-2.5 text-sm text-navy focus:outline-none focus:border-gold"
                     />
                   </div>
                   <div>
                     <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
-                      Designation *
+                      Designation
                     </label>
                     <input
                       type="text"
-                      required
-                      minLength={1}
                       value={regForm.designation}
                       onChange={(e) => setRegForm({ ...regForm, designation: e.target.value })}
                       placeholder="Senior Engineer / Student Scholar"
@@ -2406,11 +2617,24 @@ export default function MemberPortalPage() {
                   </div>
                 </div>
 
-                {/* City, State & Skills */}
+                {/* Full Address, City, State & Skills */}
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
+                    Full Residential / Correspondence Address
+                  </label>
+                  <input
+                    type="text"
+                    value={regForm.address}
+                    onChange={(e) => setRegForm({ ...regForm, address: e.target.value })}
+                    placeholder="Village / Street, Post, Tehsil, District (as in SANGAM Directory)"
+                    className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3.5 py-2.5 text-sm text-navy focus:outline-none focus:border-gold"
+                  />
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
                     <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
-                      City *
+                      City / District *
                     </label>
                     <input
                       type="text"
@@ -2524,7 +2748,7 @@ export default function MemberPortalPage() {
                 <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
                   <p className="text-xs text-navy/65 flex items-center gap-1.5">
                     <MapPin className="w-3.5 h-3.5 text-gold-deep" />
-                    New registrations enter as <strong>Pending</strong> until Membership Coordinator approval.
+                    Your profile appears immediately in the directory and can be edited anytime.
                   </p>
                   <button
                     type="submit"

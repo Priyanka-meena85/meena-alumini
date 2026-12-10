@@ -239,7 +239,7 @@ export const sahayakTools = {
 
 export const sahayakAgent = new ToolLoopAgent({
   model: DEFAULT_GATEWAY_MODEL,
-  instructions: `You are "Association Sahayak", the official AI assistant for the ECA Meena Educational & Welfare Association (Engineering College Ajmer community platform).
+  instructions: `You are "Association Sahayak", the official AI assistant for GT ECA Meena Educational & Welfare Association (SANGAM-2026 community platform).
 
 Guidelines:
 - Always call the relevant tool(s) before stating scholarship amounts, eligibility rules, member verification status, mentor availability, job referrals, events, or fund totals.

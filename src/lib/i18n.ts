@@ -36,10 +36,10 @@ export const UI_COPY: Record<
   }
 > = {
   en: {
-    associationName: "ECA Meena Educational & Welfare Association",
-    associationSub: "One Association · One Digital Platform · Unlimited Opportunities",
+    associationName: "GT ECA Meena Educational & Welfare Association",
+    associationSub: "Jai Meenesh · SANGAM 2026 · One Association, Unlimited Opportunities",
     announcement:
-      "2026–27 Merit & Need Scholarship Window Open · Annual Alumni & Student Welfare Conclave Registration Live",
+      "SANGAM—2026 Alumni & Student Directory Live (1998–2025 Batches) · 2026–27 Scholarship Window Open",
     nav: {
       home: "Home",
       about: "About",
@@ -52,10 +52,10 @@ export const UI_COPY: Record<
       adminErp: "Admin ERP",
     },
     hero: {
-      eyebrow: "EDUCATION · EMPOWERMENT · WELFARE",
+      eyebrow: "JAI MEENESH · SANGAM—2026 · EDUCATION & WELFARE",
       headline: "Empowering Education. Building Futures. Strengthening Communities.",
       subtext:
-        "A unified digital platform for Engineering College Ajmer Meena students, alumni, officers, teachers, and entrepreneurs — connecting scholarships, student welfare, mentorship, career referrals, and transparent community impact.",
+        "The dedicated digital platform for GT ECA Meena Educational & Welfare Association — uniting pass-out seniors (1998+), current seniors, and incoming students with live member profiles, scholarships, welfare aid, mentorship, and career referrals.",
       ctaPrimary: "Explore Initiatives",
       ctaSecondary: "Become a Member",
       ctaDonate: "Contribute to Welfare",
@@ -90,7 +90,7 @@ export const UI_COPY: Record<
       eyebrow: "शिक्षा · सशक्तिकरण · जनकल्याण",
       headline: "शिक्षा का सशक्तिकरण। भविष्य का निर्माण। समुदाय की मजबूती।",
       subtext:
-        "इंजीनियरिंग कॉलेज अजमेर के मीणा छात्रों, पूर्व छात्रों, अधिकारियों, शिक्षकों और उद्यमियों के लिए एक एकीकृत डिजिटल मंच — छात्रवृत्ति, छात्र सहायता, मार्गदर्शन, करियर अवसर और पारदर्शी सामाजिक विकास।",
+        "जीटी ईसीए मीणा शैक्षिक एवं कल्याण संघ के छात्रों, पूर्व छात्रों, अधिकारियों, शिक्षकों और उद्यमियों के लिए एक एकीकृत डिजिटल मंच — छात्रवृत्ति, छात्र सहायता, मार्गदर्शन, करियर अवसर और पारदर्शी सामाजिक विकास।",
       ctaPrimary: "पहल देखें",
       ctaSecondary: "सदस्य बनें",
       ctaDonate: "कल्याण कोष में सहयोग",

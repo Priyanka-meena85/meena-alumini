@@ -74,7 +74,10 @@ export default function CommunityPage() {
   // Directory filters
   const [searchQuery, setSearchQuery] = useState("");
   const [professionFilter, setProfessionFilter] = useState<"All" | MemberProfessionGroup>("All");
+  const [batchFilter, setBatchFilter] = useState<string>("All");
   const [locationFilter, setLocationFilter] = useState<string>("All");
+  const [directoryPage, setDirectoryPage] = useState(1);
+  const DIRECTORY_PAGE_SIZE = 24;
 
   // Mentorship filters & booking modal
   const [specializationFilter, setSpecializationFilter] = useState<"All" | MentorProfile["specialization"]>("All");
@@ -104,18 +107,26 @@ export default function CommunityPage() {
     return ["All", ...locs];
   }, [publicMembers]);
 
+  const batchOptions = useMemo(() => {
+    const batches = Array.from(new Set(publicMembers.map((m) => m.batchYear))).sort((a, b) => Number(b) - Number(a));
+    return ["All", ...batches];
+  }, [publicMembers]);
+
   const filteredMembers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return publicMembers.filter((m) => {
       if (professionFilter !== "All" && m.professionGroup !== professionFilter) return false;
+      if (batchFilter !== "All" && m.batchYear !== batchFilter) return false;
       if (locationFilter !== "All" && `${m.city}, ${m.state}` !== locationFilter) return false;
       if (!q) return true;
       const haystack = [
+        m.id,
         m.fullName,
         m.organization,
         m.designation,
         m.department,
         m.batchYear,
+        m.address || "",
         m.city,
         m.state,
         ...m.skills,
@@ -124,7 +135,14 @@ export default function CommunityPage() {
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [publicMembers, professionFilter, locationFilter, searchQuery]);
+  }, [publicMembers, professionFilter, batchFilter, locationFilter, searchQuery]);
+
+  const totalDirectoryPages = Math.max(1, Math.ceil(filteredMembers.length / DIRECTORY_PAGE_SIZE));
+  const safeDirectoryPage = Math.min(directoryPage, totalDirectoryPages);
+  const paginatedMembers = useMemo(() => {
+    const start = (safeDirectoryPage - 1) * DIRECTORY_PAGE_SIZE;
+    return filteredMembers.slice(start, start + DIRECTORY_PAGE_SIZE);
+  }, [filteredMembers, safeDirectoryPage]);
 
   const filteredMentors = useMemo(() => {
     if (specializationFilter === "All") return db.mentors;
@@ -267,45 +285,76 @@ export default function CommunityPage() {
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
           <div>
             <span className="text-xs font-bold uppercase tracking-[0.16em] text-gold-deep">
-              Privacy-Protected Directory
+              SANGAM—2026 &amp; Association Directory
             </span>
             <h2 className="font-editorial text-2xl sm:text-3xl font-bold mt-1">
-              Verified Member & Alumni Directory
+              Verified Member &amp; Alumni Directory ({publicMembers.length} Listed)
             </h2>
           </div>
-          <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-ivory-soft border border-navy/15 text-xs text-navy/80">
-            <Lock className="w-3.5 h-3.5 text-gold-deep shrink-0" />
-            <span>
-              Phones & personal emails are shielded. {privateHiddenCount} private profile
-              {privateHiddenCount === 1 ? "" : "s"} hidden by member preference.
-            </span>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link
+              href="/portal/member?tab=register"
+              className="btn-gold px-4 py-2 rounded-lg text-xs inline-flex items-center gap-1.5"
+            >
+              + Add Yourself / Member
+            </Link>
+            <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-ivory-soft border border-navy/15 text-xs text-navy/80">
+              <Lock className="w-3.5 h-3.5 text-gold-deep shrink-0" />
+              <span>
+                Contacts shielded publicly ({privateHiddenCount} private).
+              </span>
+            </div>
           </div>
         </div>
 
         {/* Filter Bar */}
         <div className="card-ivory-elevated rounded-2xl p-5 mb-8 space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-            <div className="md:col-span-6 relative">
+            <div className="md:col-span-5 relative">
               <Search className="w-4 h-4 text-navy/50 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by name, organization, skills, department, or batch..."
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setDirectoryPage(1);
+                }}
+                placeholder="Search by name, organization, address, branch, batch, or ID..."
                 className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-ivory border border-navy/20 text-sm text-navy placeholder:text-navy/45 focus:outline-none focus:border-gold"
               />
             </div>
 
-            <div className="md:col-span-3">
+            <div className="md:col-span-2">
+              <select
+                value={batchFilter}
+                onChange={(e) => {
+                  setBatchFilter(e.target.value);
+                  setDirectoryPage(1);
+                }}
+                aria-label="Filter by batch year"
+                className="w-full px-3 py-2.5 rounded-lg bg-ivory border border-navy/20 text-sm text-navy focus:outline-none focus:border-gold"
+              >
+                {batchOptions.map((b) => (
+                  <option key={b} value={b}>
+                    {b === "All" ? "All Batches" : `Batch ${b}`}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="md:col-span-2">
               <select
                 value={professionFilter}
-                onChange={(e) => setProfessionFilter(e.target.value as "All" | MemberProfessionGroup)}
+                onChange={(e) => {
+                  setProfessionFilter(e.target.value as "All" | MemberProfessionGroup);
+                  setDirectoryPage(1);
+                }}
                 aria-label="Filter by profession group"
-                className="w-full px-3.5 py-2.5 rounded-lg bg-ivory border border-navy/20 text-sm text-navy focus:outline-none focus:border-gold"
+                className="w-full px-3 py-2.5 rounded-lg bg-ivory border border-navy/20 text-sm text-navy focus:outline-none focus:border-gold"
               >
                 {PROFESSION_GROUPS.map((group) => (
                   <option key={group} value={group}>
-                    {group === "All" ? "All Profession Groups" : group}
+                    {group === "All" ? "All Professions" : group}
                   </option>
                 ))}
               </select>
@@ -314,7 +363,10 @@ export default function CommunityPage() {
             <div className="md:col-span-3">
               <select
                 value={locationFilter}
-                onChange={(e) => setLocationFilter(e.target.value)}
+                onChange={(e) => {
+                  setLocationFilter(e.target.value);
+                  setDirectoryPage(1);
+                }}
                 aria-label="Filter by city and state"
                 className="w-full px-3.5 py-2.5 rounded-lg bg-ivory border border-navy/20 text-sm text-navy focus:outline-none focus:border-gold"
               >
@@ -333,7 +385,10 @@ export default function CommunityPage() {
                 <button
                   key={group}
                   type="button"
-                  onClick={() => setProfessionFilter(group)}
+                  onClick={() => {
+                    setProfessionFilter(group);
+                    setDirectoryPage(1);
+                  }}
                   className={`px-3 py-1 rounded-full font-medium transition-colors cursor-pointer ${
                     professionFilter === group
                       ? "bg-navy text-ivory"
@@ -345,7 +400,7 @@ export default function CommunityPage() {
               ))}
             </div>
             <span className="font-semibold text-navy">
-              Showing {filteredMembers.length} of {publicMembers.length} public members
+              Showing {paginatedMembers.length} of {filteredMembers.length} matching ({publicMembers.length} total)
             </span>
           </div>
         </div>
@@ -355,14 +410,16 @@ export default function CommunityPage() {
           <div className="card-ivory rounded-2xl p-10 text-center">
             <p className="font-editorial text-lg font-bold text-navy">No matching public members found</p>
             <p className="text-sm text-navy/70 mt-1">
-              Try clearing your search query or switching profession/location filters.
+              Try clearing your search query or switching batch/profession/location filters.
             </p>
             <button
               type="button"
               onClick={() => {
                 setSearchQuery("");
+                setBatchFilter("All");
                 setProfessionFilter("All");
                 setLocationFilter("All");
+                setDirectoryPage(1);
               }}
               className="btn-outline-navy px-4 py-2 rounded-md text-xs mt-4 cursor-pointer"
             >
@@ -370,8 +427,9 @@ export default function CommunityPage() {
             </button>
           </div>
         ) : (
+          <div className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {filteredMembers.map((member) => {
+            {paginatedMembers.map((member) => {
               const isVerified = member.status === "Approved";
               return (
                 <article
@@ -403,10 +461,10 @@ export default function CommunityPage() {
                           Batch {member.batchYear} · {member.department}
                         </span>
                       </p>
-                      <p className="flex items-center gap-2">
-                        <MapPin className="w-3.5 h-3.5 text-gold-deep shrink-0" />
+                      <p className="flex items-start gap-2">
+                        <MapPin className="w-3.5 h-3.5 text-gold-deep shrink-0 mt-0.5" />
                         <span>
-                          {member.city}, {member.state}
+                          {member.address || `${member.city}, ${member.state}`}
                         </span>
                       </p>
                       <p className="flex items-center gap-2">
@@ -431,11 +489,13 @@ export default function CommunityPage() {
                     </div>
                   </div>
 
-                  <div className="mt-5 pt-4 border-t border-navy/10 flex items-center justify-between text-xs">
-                    <span className="text-navy/60 inline-flex items-center gap-1">
-                      <Lock className="w-3 h-3 text-gold-deep" />
-                      Contact protected
-                    </span>
+                  <div className="mt-5 pt-4 border-t border-navy/10 flex items-center justify-between text-xs gap-2">
+                    <Link
+                      href={`/portal/member?member=${encodeURIComponent(member.id)}&edit=1`}
+                      className="font-semibold text-navy hover:text-gold-deep underline underline-offset-4"
+                    >
+                      Edit / Update Profile
+                    </Link>
                     {member.isMentor ? (
                       <a
                         href="#mentorship"
@@ -450,6 +510,32 @@ export default function CommunityPage() {
                 </article>
               );
             })}
+          </div>
+          {totalDirectoryPages > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-navy/10 text-xs">
+              <span className="text-navy/70 font-medium">
+                Page {safeDirectoryPage} of {totalDirectoryPages} ({filteredMembers.length} members)
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={safeDirectoryPage <= 1}
+                  onClick={() => setDirectoryPage((p) => Math.max(1, p - 1))}
+                  className="btn-outline-navy px-3 py-1.5 rounded-lg disabled:opacity-40 cursor-pointer"
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  disabled={safeDirectoryPage >= totalDirectoryPages}
+                  onClick={() => setDirectoryPage((p) => Math.min(totalDirectoryPages, p + 1))}
+                  className="btn-navy px-3 py-1.5 rounded-lg disabled:opacity-40 cursor-pointer"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
           </div>
         )}
       </section>

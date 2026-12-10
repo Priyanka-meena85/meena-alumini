@@ -65,20 +65,20 @@ const memberInputShape = z.object({
   fullName: z.string().min(2),
   gender: z.string().optional(),
   dateOfBirth: z.string().optional(),
-  email: z.string().email(),
-  phone: z.string().min(8),
+  email: z.string().email().or(z.literal("")).default(""),
+  phone: z.string().min(8).or(z.literal("")).default(""),
   mobileVerified: z.boolean().default(true),
   emailVerified: z.boolean().default(false),
-  college: z.string().default("Engineering College Ajmer"),
+  college: z.string().default("GT ECA Meena Educational & Welfare Association"),
   admissionYear: z.string().default("2020"),
   passingYear: z.string().optional(),
   batchYear: z.string().min(2),
   department: z.string().min(2),
   degree: z.string().default("B.Tech"),
   qualification: z.string().min(2),
-  occupation: z.string().min(2),
-  organization: z.string().min(1),
-  designation: z.string().min(1),
+  occupation: z.string().default("Member"),
+  organization: z.string().default("GT ECA Meena Association"),
+  designation: z.string().default("Member"),
   professionGroup: z.enum([
     "Engineer",
     "Government Officer",
@@ -89,8 +89,9 @@ const memberInputShape = z.object({
     "Student",
   ]),
   category: z.enum(["Life Member", "Alumni Member", "Student Member", "Patron Member", "Honorary Fellow"]),
-  city: z.string().min(2),
-  state: z.string().min(2),
+  address: z.string().optional(),
+  city: z.string().default("Ajmer"),
+  state: z.string().default("Rajasthan"),
   linkedinUrl: z.string().optional(),
   skills: z.array(z.string()).default([]),
   isMentor: z.boolean().default(false),
@@ -405,8 +406,16 @@ export async function POST(req: NextRequest) {
       case "register_member": {
         const emailLower = data.payload.email.trim().toLowerCase();
         const phoneNorm = normalizePhone(data.payload.phone);
+        if (!emailLower && phoneNorm.length < 8) {
+          return NextResponse.json(
+            { error: "Please provide at least an email address or a valid 10-digit mobile number." },
+            { status: 400 }
+          );
+        }
         const dup = db.members.find(
-          (m) => m.email.toLowerCase() === emailLower || normalizePhone(m.phone) === phoneNorm
+          (m) =>
+            (emailLower && m.email && m.email.toLowerCase() === emailLower) ||
+            (phoneNorm.length >= 8 && m.phone && normalizePhone(m.phone) === phoneNorm)
         );
         if (dup) {
           return NextResponse.json(
@@ -420,14 +429,14 @@ export async function POST(req: NextRequest) {
           id: nextMemberId(db),
           passingYear: passing,
           batchYear: passing,
-          status: "Pending",
+          status: "Approved",
           joinedDate: new Date().toISOString().slice(0, 10),
           profileCompletion: 0,
           history: [
             {
               timestamp: nowIstString(),
               actor: data.payload.fullName,
-              action: "Submitted online registration (Pending Admin Verification)",
+              action: "Enrolled in GT ECA Meena Association Directory (Active)",
             },
           ],
         };
@@ -437,14 +446,14 @@ export async function POST(req: NextRequest) {
           db,
           "Admin",
           "New Alumni / Member Registration",
-          `${newMember.fullName} (${newMember.department} · ${newMember.passingYear}) registered as ${newMember.category} and awaits approval.`,
+          `${newMember.fullName} (${newMember.department} · ${newMember.passingYear}) joined as ${newMember.category} and is active in the directory.`,
           "In-App"
         );
         pushNotification(
           db,
           newMember.id,
           "Registration Confirmation",
-          `Your registration (${newMember.id}) has been received and queued for verification.`,
+          `Your profile (${newMember.id}) is now active in the GT ECA Meena Directory. You can edit or update your details anytime.`,
           "Email"
         );
         const memberSession = {
@@ -667,7 +676,7 @@ export async function POST(req: NextRequest) {
             phone: row.phone,
             mobileVerified: false,
             emailVerified: false,
-            college: "Engineering College Ajmer",
+            college: "GT ECA Meena Educational & Welfare Association",
             admissionYear: row.admissionYear,
             passingYear: row.passingYear,
             batchYear: row.passingYear,
