@@ -1,0 +1,119 @@
+@import "tailwindcss";
+
+@theme {
+  /* Strict 3-Color GECA Institutional Palette: GECA Royal Blue (Primary), Clean Institutional White (Secondary), Heritage Gold (Premium Accent) */
+  --color-navy: #142157;
+  --color-navy-deep: #0D163E;
+  --color-ivory: #FFFFFF;
+  --color-ivory-soft: #F3F6FB;
+  --color-gold: #C89B3C;
+  --color-gold-deep: #A67B22;
+
+  --font-sans: "Inter", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Playfair Display", Georgia, Cambria, "Times New Roman", serif;
+}
+
+:root {
+  --bg-primary: #142157;
+  --bg-secondary: #FFFFFF;
+  --accent-gold: #C89B3C;
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: #FFFFFF;
+  color: #142157;
+}
+
+body {
+  background-color: #FFFFFF;
+  color: #142157;
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+}
+
+.font-editorial {
+  font-family: var(--font-serif);
+}
+
+.card-ivory {
+  background-color: #FFFFFF;
+  border: 1px solid rgba(20, 33, 87, 0.14);
+}
+
+.card-ivory-elevated {
+  background-color: #F3F6FB;
+  border: 1px solid rgba(200, 155, 60, 0.42);
+}
+
+.card-navy {
+  background-color: #142157;
+  color: #FFFFFF;
+  border: 1px solid rgba(200, 155, 60, 0.35);
+}
+
+.badge-gold {
+  background-color: rgba(200, 155, 60, 0.16);
+  color: #142157;
+  border: 1px solid rgba(200, 155, 60, 0.55);
+}
+
+.badge-gold-on-navy {
+  background-color: rgba(200, 155, 60, 0.18);
+  color: #C89B3C;
+  border: 1px solid rgba(200, 155, 60, 0.45);
+}
+
+.btn-gold {
+  background-color: #C89B3C;
+  color: #142157;
+  font-weight: 600;
+  transition: background-color 180ms ease, transform 180ms ease;
+}
+
+.btn-gold:hover {
+  background-color: #A67B22;
+}
+
+.btn-navy {
+  background-color: #142157;
+  color: #FFFFFF;
+  font-weight: 600;
+  transition: background-color 180ms ease, transform 180ms ease;
+}
+
+.btn-navy:hover {
+  background-color: #0D163E;
+}
+
+.btn-outline-navy {
+  background-color: transparent;
+  color: #142157;
+  border: 1px solid rgba(20, 33, 87, 0.35);
+  font-weight: 600;
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+
+.btn-outline-navy:hover {
+  background-color: rgba(20, 33, 87, 0.06);
+  border-color: #142157;
+}
+
+.btn-outline-ivory {
+  background-color: transparent;
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  font-weight: 600;
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+
+.btn-outline-ivory:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+  border-color: #C89B3C;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}

@@ -1,0 +1,319 @@
+export type Language = "en" | "hi";
+
+export type AdminRole =
+  | "Super Admin"
+  | "President"
+  | "Vice President"
+  | "General Secretary"
+  | "Treasurer"
+  | "Education Committee"
+  | "Welfare Committee"
+  | "Event Coordinator"
+  | "Membership Coordinator"
+  | "Content Manager"
+  | "Auditor"
+  | string;
+
+export type GranularPermission =
+  | "view"
+  | "add"
+  | "edit"
+  | "approve"
+  | "reject"
+  | "delete"
+  | "export"
+  | "manage_settings";
+
+export type AdminPanelType =
+  | "super_admin"
+  | "association_management"
+  | "finance_treasurer"
+  | "content_management";
+
+export type MembershipCategory =
+  | "Life Member"
+  | "Alumni Member"
+  | "Student Member"
+  | "Patron Member"
+  | "Honorary Fellow";
+
+export type MemberProfessionGroup =
+  | "Engineer"
+  | "Government Officer"
+  | "Entrepreneur"
+  | "Teacher / Professor"
+  | "Doctor"
+  | "Corporate Professional"
+  | "Student";
+
+export type ApprovalStatus =
+  | "Pending"
+  | "Approved"
+  | "Rejected"
+  | "Suspended"
+  | "Blocked"
+  | "Deactivated";
+
+export interface MemberHistoryEntry {
+  timestamp: string;
+  actor: string;
+  action: string;
+  note?: string;
+}
+
+export interface Member {
+  id: string;
+  fullName: string;
+  gender?: string;
+  dateOfBirth?: string;
+  email: string;
+  phone: string;
+  mobileVerified: boolean;
+  emailVerified: boolean;
+  college: string;
+  admissionYear: string;
+  passingYear: string;
+  batchYear: string;
+  department: string;
+  degree: string;
+  qualification: string;
+  occupation: string;
+  organization: string;
+  designation: string;
+  professionGroup: MemberProfessionGroup;
+  category: MembershipCategory;
+  city: string;
+  state: string;
+  linkedinUrl?: string;
+  skills: string[];
+  status: ApprovalStatus;
+  rejectionReason?: string;
+  joinedDate: string;
+  isMentor: boolean;
+  isBloodDonor: boolean;
+  bloodGroup?: string;
+  privacyPublicDirectory: boolean;
+  bio: string;
+  profileCompletion: number;
+  history: MemberHistoryEntry[];
+}
+
+export interface ScholarshipProgram {
+  id: string;
+  title: string;
+  category: "Merit-Based" | "Need-Based" | "Girls Empowerment" | "Competitive Exam";
+  amountInr: number;
+  deadline: string;
+  maxFamilyIncomeInr: number;
+  minPercentage: number;
+  eligibleLevels: string[];
+  description: string;
+  seatsAvailable: number;
+  status: "Open" | "Closing Soon" | "Closed";
+}
+
+export interface ScholarshipApplication {
+  id: string;
+  scholarshipId: string;
+  scholarshipTitle: string;
+  studentName: string;
+  memberId: string;
+  batchOrYear: string;
+  percentage: number;
+  familyIncomeInr: number;
+  statement: string;
+  documentsUploaded: string[];
+  status: "Submitted" | "Under Review" | "Committee Verified" | "Approved" | "Disbursed" | "Rejected";
+  submittedAt: string;
+  reviewedBy?: string;
+  receiptCode: string;
+}
+
+export interface WelfareRequest {
+  id: string;
+  studentName: string;
+  memberId: string;
+  category:
+    | "Examination Fee"
+    | "Hostel & Accommodation"
+    | "Laptop Assistance"
+    | "Books & Material"
+    | "Emergency Educational"
+    | "Women Empowerment Support"
+    | "Medical Emergency";
+  amountRequestedInr: number;
+  urgency: "Standard" | "Priority" | "Urgent";
+  summary: string;
+  status: "Submitted" | "Assigned" | "Verification" | "Approved" | "Resolved";
+  assignedMember: string;
+  submittedAt: string;
+  privateConfidential: boolean;
+}
+
+export interface JobOpportunity {
+  id: string;
+  title: string;
+  organization: string;
+  type: "PSU / Govt" | "Private" | "Internship" | "Referral" | "Remote";
+  location: string;
+  experience: "Fresher" | "1-3 Years" | "3+ Years";
+  postedBy: string;
+  referrerMemberId?: string;
+  deadline: string;
+  applySummary: string;
+  isApproved: boolean;
+}
+
+export interface MentorProfile {
+  id: string;
+  memberId: string;
+  name: string;
+  designation: string;
+  organization: string;
+  specialization: "Software & Tech" | "UPSC / RAS / Govt" | "GATE & Core Engg" | "Entrepreneurship" | "Women in Tech";
+  experienceYears: number;
+  slotsAvailable: string[];
+  rating: number;
+  sessionsCompleted: number;
+}
+
+export interface MentorshipBooking {
+  id: string;
+  mentorId: string;
+  mentorName: string;
+  studentName: string;
+  topic: string;
+  preferredSlot: string;
+  status: "Requested" | "Confirmed" | "Completed";
+  createdAt: string;
+}
+
+export interface AssociationEvent {
+  id: string;
+  title: string;
+  category: "Annual Meet" | "Seminar" | "Career Guidance" | "Welfare Camp" | "Webinar";
+  date: string;
+  time: string;
+  venue: string;
+  mode: "In-Person" | "Hybrid" | "Online";
+  registrationsCount: number;
+  capacity: number;
+  description: string;
+  isPublished: boolean;
+}
+
+export interface EventRegistration {
+  id: string;
+  eventId: string;
+  eventTitle: string;
+  attendeeName: string;
+  memberId: string;
+  passCode: string;
+  checkedIn: boolean;
+  registeredAt: string;
+}
+
+export interface DonationRecord {
+  id: string;
+  receiptNo: string;
+  donorName: string;
+  isAnonymous: boolean;
+  fund: "Scholarship Fund" | "Student Emergency Fund" | "Education Development Fund" | "General Welfare Fund" | "Girls Empowerment Fund";
+  amountInr: number;
+  paymentMode: "UPI" | "Bank Transfer" | "Card / Razorpay";
+  date: string;
+  purposeNote: string;
+}
+
+export interface ExpenseRecord {
+  id: string;
+  title: string;
+  fund: DonationRecord["fund"];
+  amountInr: number;
+  beneficiaryOrVendor: string;
+  date: string;
+  recordedBy: string;
+  voucherNo: string;
+}
+
+export interface FundSummary {
+  fund: DonationRecord["fund"];
+  collectedInr: number;
+  utilizedInr: number;
+  beneficiariesCount: number;
+  description: string;
+}
+
+export interface StartupListing {
+  id: string;
+  companyName: string;
+  founderName: string;
+  batch: string;
+  sector: string;
+  city: string;
+  stage: "Early Stage" | "Growth" | "Established MSME";
+  lookingFor: string;
+  summary: string;
+}
+
+export interface NewsAchievement {
+  id: string;
+  title: string;
+  category: "Announcement" | "Student Achievement" | "Alumni Achievement" | "Govt Notification" | "Welfare Report";
+  date: string;
+  author: string;
+  summary: string;
+  featured: boolean;
+}
+
+export interface SystemNotification {
+  id: string;
+  recipientTarget: "Admin" | string;
+  title: string;
+  message: string;
+  channel: "In-App" | "Email" | "OTP / SMS";
+  createdAt: string;
+  read: boolean;
+}
+
+export interface ComplaintRecord {
+  id: string;
+  memberId: string;
+  memberName: string;
+  subject: string;
+  category: "Membership" | "Scholarship" | "Portal Issue" | "Governance";
+  description: string;
+  status: "Open" | "In Review" | "Resolved";
+  resolutionNote?: string;
+  createdAt: string;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  actorName: string;
+  actorRole: AdminRole;
+  action: string;
+  target: string;
+  timestamp: string;
+}
+
+export interface PlatformDatabase {
+  members: Member[];
+  scholarships: ScholarshipProgram[];
+  scholarshipApplications: ScholarshipApplication[];
+  welfareRequests: WelfareRequest[];
+  opportunities: JobOpportunity[];
+  mentors: MentorProfile[];
+  mentorshipBookings: MentorshipBooking[];
+  events: AssociationEvent[];
+  eventRegistrations: EventRegistration[];
+  donations: DonationRecord[];
+  expenses: ExpenseRecord[];
+  fundSummaries: FundSummary[];
+  startups: StartupListing[];
+  news: NewsAchievement[];
+  notifications: SystemNotification[];
+  complaints: ComplaintRecord[];
+  rolePermissions: Record<string, GranularPermission[]>;
+  auditLogs: AuditLogEntry[];
+}
