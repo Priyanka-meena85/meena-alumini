@@ -1,146 +1,163 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { ShieldCheck, BookOpen, Scale, Users, ArrowRight, CheckCircle2 } from "lucide-react";
 import { ALL_ADMIN_ROLES, ROLE_PERMISSIONS } from "@/lib/rbac";
+import { AdminRole } from "@/lib/types";
+import { Tilt3DCard } from "@/components/Tilt3DCard";
 
 export default function AboutPage() {
+  const [selectedRole, setSelectedRole] = useState<AdminRole>(ALL_ADMIN_ROLES[0]);
+
   const committee = [
-    { name: "Dr. Rajendra Prasad Meena", role: "President", batch: "2004 CSE", city: "Jaipur", focus: "Institutional Vision & Academic Policy" },
-    { name: "Er. Mahesh Kumar Meena", role: "General Secretary", batch: "2008 EE", city: "Ajmer", focus: "Operations, PSU Desk & Welfare Coordination" },
-    { name: "Vikram Singh Meena, RAS", role: "Vice President", batch: "2012 ME", city: "Udaipur", focus: "Civil Services Mentorship & Rural Outreach" },
-    { name: "Ankita Meena", role: "Education Committee Chair", batch: "2017 IT", city: "Bengaluru", focus: "Scholarships & Women-in-Tech Fellowships" },
-    { name: "Sunita Meena", role: "Entrepreneurship Coordinator", batch: "2015 ECE", city: "Kota", focus: "MSME Support & Founder Network" },
-    { name: "CA / Audit Desk", role: "Honorary Treasurer & Auditor", batch: "Advisory", city: "Jaipur", focus: "Fund Utilization & Annual Audited Statements" },
+    { name: "Dr. Rajendra Prasad Meena", role: "President", batch: "2004 CSE", city: "Jaipur", focus: "Institutional Vision & Policy" },
+    { name: "Er. Mahesh Kumar Meena", role: "General Secretary", batch: "2008 EE", city: "Ajmer", focus: "Operations & PSU Welfare Desk" },
+    { name: "Vikram Singh Meena, RAS", role: "Vice President", batch: "2012 ME", city: "Udaipur", focus: "Civil Services Mentorship" },
+    { name: "Ankita Meena", role: "Education Chair", batch: "2017 IT", city: "Bengaluru", focus: "Scholarships & STEM Grants" },
+    { name: "Sunita Meena", role: "Entrepreneurship Lead", batch: "2015 ECE", city: "Kota", focus: "MSME & Founder Network" },
+    { name: "CA / Audit Desk", role: "Treasurer & Auditor", batch: "Advisory", city: "Jaipur", focus: "Fund Utilization & Audits" },
   ];
 
   return (
     <div className="bg-ivory text-navy">
-      {/* Header */}
-      <section className="bg-navy text-ivory py-14 border-b-4 border-gold">
+      {/* 3D Depth Header */}
+      <section className="bg-navy hero-3d-grid text-ivory py-12 border-b-4 border-gold">
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
-          <span className="text-xs font-bold uppercase tracking-[0.16em] text-gold">
+          <span className="inline-block px-3 py-1 rounded-full badge-gold-on-navy text-[11px] font-bold uppercase tracking-[0.16em]">
             About the Association
           </span>
-          <h1 className="font-editorial text-3xl sm:text-5xl font-bold mt-2">
-            Governance, Vision & Constitutional Mandate
+          <h1 className="font-editorial text-3xl sm:text-5xl font-bold mt-3">
+            Governance, Vision &amp; SANGAM—2026
           </h1>
-          <p className="text-ivory/80 max-w-3xl mt-4 leading-relaxed">
-            Built exclusively for the GT ECA Meena Educational &amp; Welfare Association (&ldquo;SANGAM—2026&rdquo;) to unite pass-out seniors, current seniors, and incoming engineering students through structured scholarships, emergency welfare support, mentorship, and transparent fund stewardship.
+          <p className="text-sm sm:text-base text-ivory/80 max-w-2xl mt-3">
+            Connecting GT ECA Meena Educational &amp; Welfare Association batches (1998–2025) through scholarships,
+            mentorship, welfare aid, and open fund governance.
           </p>
         </div>
       </section>
 
-      {/* Vision, Mission, Objectives */}
-      <section className="py-14 max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="card-ivory-elevated rounded-2xl p-7">
-          <BookOpen className="w-7 h-7 text-gold-deep mb-4" />
-          <h2 className="font-editorial text-xl font-bold">Our Vision</h2>
-          <p className="text-sm text-navy/75 mt-2.5 leading-relaxed">
-            Ensure every deserving student connected with ECA and the broader community has equitable access to higher
-            education, mentorship, and career opportunities without financial barriers.
+      {/* Vision, Mission, Objectives (3D Interactive Cards) */}
+      <section className="py-12 max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 md:grid-cols-3 gap-6">
+        <Tilt3DCard maxTilt={6} className="card-ivory-elevated card-3d rounded-2xl p-6">
+          <BookOpen className="w-6 h-6 text-gold-deep mb-3" />
+          <h2 className="font-editorial text-xl font-bold">Vision</h2>
+          <p className="text-sm text-navy/75 mt-2 leading-relaxed">
+            Equitable higher education, career mentorship, and financial backing for every deserving student.
           </p>
-        </div>
-        <div className="card-ivory-elevated rounded-2xl p-7">
-          <Users className="w-7 h-7 text-gold-deep mb-4" />
-          <h2 className="font-editorial text-xl font-bold">Our Mission</h2>
-          <p className="text-sm text-navy/75 mt-2.5 leading-relaxed">
-            Unite alumni engineers, civil servants, educators, doctors, and entrepreneurs on one accountable digital
-            platform for scholarships, welfare aid, and mutual growth.
+        </Tilt3DCard>
+        <Tilt3DCard maxTilt={6} className="card-ivory-elevated card-3d rounded-2xl p-6">
+          <Users className="w-6 h-6 text-gold-deep mb-3" />
+          <h2 className="font-editorial text-xl font-bold">Mission</h2>
+          <p className="text-sm text-navy/75 mt-2 leading-relaxed">
+            Unite alumni engineers, civil servants, doctors, and founders on one accountable digital platform.
           </p>
-        </div>
-        <div className="card-ivory-elevated rounded-2xl p-7">
-          <Scale className="w-7 h-7 text-gold-deep mb-4" />
-          <h2 className="font-editorial text-xl font-bold">Core Objectives</h2>
-          <ul className="text-sm text-navy/75 mt-2.5 space-y-1.5">
-            <li className="flex items-start gap-2">
-              <CheckCircle2 className="w-4 h-4 text-gold-deep shrink-0 mt-0.5" />
-              <span>Merit & need-based grants & exam fee assistance</span>
+        </Tilt3DCard>
+        <Tilt3DCard maxTilt={6} className="card-ivory-elevated card-3d rounded-2xl p-6">
+          <Scale className="w-6 h-6 text-gold-deep mb-3" />
+          <h2 className="font-editorial text-xl font-bold">Core Pillars</h2>
+          <ul className="text-xs text-navy/80 mt-2.5 space-y-1.5">
+            <li className="flex items-center gap-2">
+              <CheckCircle2 className="w-3.5 h-3.5 text-gold-deep shrink-0" />
+              Merit &amp; need-based scholarships
             </li>
-            <li className="flex items-start gap-2">
-              <CheckCircle2 className="w-4 h-4 text-gold-deep shrink-0 mt-0.5" />
-              <span>1-on-1 career, GATE, UPSC & RAS mentorship</span>
+            <li className="flex items-center gap-2">
+              <CheckCircle2 className="w-3.5 h-3.5 text-gold-deep shrink-0" />
+              1-on-1 GATE, UPSC &amp; RAS coaching
             </li>
-            <li className="flex items-start gap-2">
-              <CheckCircle2 className="w-4 h-4 text-gold-deep shrink-0 mt-0.5" />
-              <span>100% auditable donations & annual impact reports</span>
+            <li className="flex items-center gap-2">
+              <CheckCircle2 className="w-3.5 h-3.5 text-gold-deep shrink-0" />
+              100% auditable donations &amp; receipts
             </li>
           </ul>
-        </div>
+        </Tilt3DCard>
       </section>
 
       {/* Executive Committee */}
-      <section className="py-12 bg-ivory-soft border-y border-navy/12">
+      <section className="py-10 bg-ivory-soft border-y border-navy/12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
-          <div className="mb-8">
+          <div className="mb-6">
             <span className="text-xs font-bold uppercase tracking-[0.16em] text-gold-deep">Office Bearers</span>
-            <h2 className="font-editorial text-3xl font-bold mt-1">Executive & Advisory Committee</h2>
+            <h2 className="font-editorial text-2xl sm:text-3xl font-bold mt-1">Executive &amp; Advisory Desk</h2>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {committee.map((c) => (
-              <div key={c.name} className="card-ivory rounded-xl p-6">
-                <span className="inline-block px-2.5 py-0.5 rounded-full badge-gold text-[11px] font-semibold mb-3">
+              <Tilt3DCard key={c.name} maxTilt={6} className="card-ivory card-3d rounded-xl p-5">
+                <span className="inline-block px-2.5 py-0.5 rounded-full badge-gold text-[10px] font-bold mb-2.5">
                   {c.role}
                 </span>
                 <h3 className="font-editorial text-lg font-bold text-navy">{c.name}</h3>
-                <p className="text-xs text-navy/65 mt-0.5">
+                <p className="text-xs text-navy/60 mt-0.5">
                   {c.batch} · {c.city}
                 </p>
-                <p className="text-sm text-navy/80 mt-3">{c.focus}</p>
-              </div>
+                <p className="text-xs font-medium text-navy/80 mt-2">{c.focus}</p>
+              </Tilt3DCard>
             ))}
           </div>
         </div>
       </section>
 
-      {/* Constitutional Governance & RBAC Matrix */}
-      <section className="py-14 max-w-7xl mx-auto px-4 sm:px-6">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+      {/* Interactive 11-Role RBAC Inspector (Replaces Dense Table) */}
+      <section className="py-12 max-w-7xl mx-auto px-4 sm:px-6">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
           <div>
             <span className="text-xs font-bold uppercase tracking-[0.16em] text-gold-deep">
-              Constitution & Separation of Powers
+              Separation of Powers
             </span>
-            <h2 className="font-editorial text-3xl font-bold mt-1">
-              11-Role Permission Architecture & Audit Accountability
+            <h2 className="font-editorial text-2xl sm:text-3xl font-bold mt-1">
+              Interactive 11-Role Permission Explorer
             </h2>
           </div>
-          <Link href="/portal/admin" className="btn-navy px-5 py-2.5 rounded-md text-xs inline-flex items-center gap-2">
-            Inspect Live Admin ERP <ArrowRight className="w-3.5 h-3.5 text-gold" />
+          <Link href="/portal/admin" className="btn-navy px-5 py-2.5 rounded-lg text-xs inline-flex items-center gap-2">
+            Open Admin ERP <ArrowRight className="w-3.5 h-3.5 text-gold" />
           </Link>
         </div>
 
-        <div className="overflow-x-auto rounded-xl border border-navy/15 bg-ivory">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-navy text-ivory text-xs uppercase tracking-wider">
-              <tr>
-                <th className="px-5 py-3.5">Committee Role</th>
-                <th className="px-5 py-3.5">Authorized Permissions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-navy/10">
-              {ALL_ADMIN_ROLES.map((role) => (
-                <tr key={role} className="hover:bg-ivory-soft">
-                  <td className="px-5 py-3.5 font-semibold text-navy whitespace-nowrap flex items-center gap-2">
-                    <ShieldCheck className="w-4 h-4 text-gold-deep" />
-                    {role}
-                  </td>
-                  <td className="px-5 py-3.5">
-                    <div className="flex flex-wrap gap-1.5">
-                      {ROLE_PERMISSIONS[role].map((perm) => (
-                        <span
-                          key={perm}
-                          className="px-2 py-0.5 rounded bg-gold/15 border border-gold/40 text-[11px] font-medium text-navy"
-                        >
-                          {perm.replaceAll("_", " ")}
-                        </span>
-                      ))}
-                    </div>
-                  </td>
-                </tr>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div className="lg:col-span-5 flex flex-wrap gap-2">
+            {ALL_ADMIN_ROLES.map((role) => {
+              const active = selectedRole === role;
+              return (
+                <button
+                  key={role}
+                  type="button"
+                  onClick={() => setSelectedRole(role)}
+                  className={`px-3 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all ${
+                    active
+                      ? "bg-navy text-gold shadow-md -translate-y-0.5"
+                      : "bg-ivory-soft border border-navy/15 text-navy hover:border-gold"
+                  }`}
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  {role}
+                </button>
+              );
+            })}
+          </div>
+
+          <Tilt3DCard maxTilt={4} className="lg:col-span-7 card-ivory-elevated rounded-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between gap-3 border-b border-navy/12 pb-3">
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-gold-deep">
+                  Selected Office Role
+                </span>
+                <h3 className="font-editorial text-xl font-bold text-navy">{selectedRole}</h3>
+              </div>
+              <span className="px-2.5 py-1 rounded-full bg-navy text-gold text-xs font-bold">
+                {ROLE_PERMISSIONS[selectedRole].length} Permissions
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {ROLE_PERMISSIONS[selectedRole].map((perm) => (
+                <span
+                  key={perm}
+                  className="px-3 py-1 rounded-lg bg-ivory border border-gold/50 text-xs font-semibold text-navy"
+                >
+                  {perm.replaceAll("_", " ")}
+                </span>
               ))}
-            </tbody>
-          </table>
+            </div>
+          </Tilt3DCard>
         </div>
       </section>
     </div>

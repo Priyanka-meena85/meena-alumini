@@ -267,21 +267,19 @@ export default function WelfarePage() {
   return (
     <div className="bg-ivory text-navy">
       {/* 1. Hero Section */}
-      <section className="relative bg-navy text-ivory border-b-4 border-gold overflow-hidden">
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 py-14 lg:py-20">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-            <div className="lg:col-span-8 space-y-5">
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full badge-gold-on-navy text-xs font-semibold tracking-[0.18em] uppercase">
+      <section className="relative bg-navy hero-3d-grid text-ivory border-b-4 border-gold overflow-hidden">
+        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 py-12 lg:py-16">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+            <div className="lg:col-span-8 space-y-4">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full badge-gold-on-navy text-xs font-semibold tracking-[0.16em] uppercase">
                 <HeartHandshake className="w-4 h-4 text-gold" />
-                <span>Dignity · Confidentiality · Community Care</span>
+                <span>Confidential Welfare &amp; Aid</span>
               </div>
               <h1 className="font-editorial text-3xl sm:text-5xl font-bold leading-tight text-ivory">
-                Student Welfare, Women Empowerment & Social Responsibility
+                Student Welfare &amp; Blood Donor Wing
               </h1>
-              <p className="text-base sm:text-lg text-ivory/80 max-w-2xl leading-relaxed">
-                Confidential financial assistance for exam fees, hostels, laptops, and medical
-                emergencies—paired with our Women & Girls Empowerment Wing and a verified voluntary
-                blood donor network.
+              <p className="text-sm sm:text-base text-ivory/80 max-w-xl">
+                Private exam fee, hostel &amp; laptop aid, Women Empowerment Wing, and emergency blood donors.
               </p>
 
               <div className="flex flex-wrap gap-3 pt-2">

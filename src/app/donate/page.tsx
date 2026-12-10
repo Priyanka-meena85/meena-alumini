@@ -135,20 +135,19 @@ export default function DonatePage() {
   return (
     <div className="bg-ivory text-navy">
       {/* Hero Banner */}
-      <section className="no-print bg-navy text-ivory py-14 border-b-4 border-gold relative overflow-hidden">
+      <section className="no-print bg-navy hero-3d-grid text-ivory py-12 border-b-4 border-gold relative overflow-hidden">
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-8">
-            <div className="max-w-3xl">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+            <div className="max-w-2xl">
               <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full badge-gold-on-navy text-[11px] font-bold uppercase tracking-[0.16em]">
                 <HeartHandshake className="w-3.5 h-3.5 text-gold" />
-                Transparent Corpus & Stewardship
+                Transparent Corpus &amp; Audit
               </span>
               <h1 className="font-editorial text-3xl sm:text-5xl font-bold mt-3 leading-tight">
-                Contribute to Scholarships & Student Welfare
+                Contribute &amp; Track Welfare Funds
               </h1>
-              <p className="text-ivory/80 mt-3.5 leading-relaxed">
-                Every rupee contributes directly toward merit fellowships, emergency hostel & examination relief, and
-                rural learning initiatives — backed by verifiable QR receipts and public utilization audits.
+              <p className="text-sm sm:text-base text-ivory/80 mt-2.5">
+                Support merit scholarships and emergency aid with verifiable QR receipts and public audits.
               </p>
             </div>
 

@@ -227,35 +227,34 @@ export default function CommunityPage() {
   return (
     <div className="bg-ivory text-navy">
       {/* Institutional Hero */}
-      <section className="bg-navy text-ivory py-14 border-b-4 border-gold relative overflow-hidden">
+      <section className="bg-navy hero-3d-grid text-ivory py-12 border-b-4 border-gold relative overflow-hidden">
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-8">
-            <div className="max-w-3xl">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+            <div className="max-w-2xl">
               <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full badge-gold-on-navy text-[11px] font-bold uppercase tracking-[0.16em]">
                 <Users className="w-3.5 h-3.5 text-gold" />
-                Verified Alumni & Student Network
+                SANGAM—2026 Alumni &amp; Student Network
               </span>
               <h1 className="font-editorial text-3xl sm:text-5xl font-bold mt-3 leading-tight">
-                Community Directory, Mentorship & Founder Network
+                Directory, Mentors &amp; Ventures
               </h1>
-              <p className="text-ivory/80 mt-3.5 leading-relaxed">
-                Connect with verified ECA Meena engineers, civil servants, academicians, and entrepreneurs. Book
-                1-on-1 career mentorship or collaborate with alumni-led MSMEs.
+              <p className="text-sm sm:text-base text-ivory/80 mt-2.5">
+                Connect across Batches 1998–2025, update your profile anytime, or book 1-on-1 mentorship.
               </p>
             </div>
 
-            <div className="grid grid-cols-3 gap-3 sm:gap-4 shrink-0">
-              <div className="rounded-xl bg-navy-deep/80 border border-gold/35 px-4 py-3 text-center">
+            <div className="grid grid-cols-3 gap-3 shrink-0">
+              <div className="rounded-xl bg-navy-deep/85 border border-gold/40 px-4 py-3 text-center shadow-lg">
                 <p className="font-editorial text-2xl font-bold text-gold">{publicMembers.length}</p>
-                <p className="text-[11px] uppercase tracking-wider text-ivory/75 mt-0.5">Public Profiles</p>
+                <p className="text-[10px] uppercase tracking-wider text-ivory/75 mt-0.5">Members</p>
               </div>
-              <div className="rounded-xl bg-navy-deep/80 border border-gold/35 px-4 py-3 text-center">
+              <div className="rounded-xl bg-navy-deep/85 border border-gold/40 px-4 py-3 text-center shadow-lg">
                 <p className="font-editorial text-2xl font-bold text-gold">{db.mentors.length}</p>
-                <p className="text-[11px] uppercase tracking-wider text-ivory/75 mt-0.5">Active Mentors</p>
+                <p className="text-[10px] uppercase tracking-wider text-ivory/75 mt-0.5">Mentors</p>
               </div>
-              <div className="rounded-xl bg-navy-deep/80 border border-gold/35 px-4 py-3 text-center">
+              <div className="rounded-xl bg-navy-deep/85 border border-gold/40 px-4 py-3 text-center shadow-lg">
                 <p className="font-editorial text-2xl font-bold text-gold">{db.startups.length}</p>
-                <p className="text-[11px] uppercase tracking-wider text-ivory/75 mt-0.5">Alumni Ventures</p>
+                <p className="text-[10px] uppercase tracking-wider text-ivory/75 mt-0.5">Ventures</p>
               </div>
             </div>
           </div>
@@ -434,7 +433,7 @@ export default function CommunityPage() {
               return (
                 <article
                   key={member.id}
-                  className="card-ivory rounded-2xl p-6 flex flex-col justify-between hover:border-gold/70 transition-colors"
+                  className="card-ivory card-3d rounded-2xl p-5 flex flex-col justify-between"
                 >
                   <div>
                     <div className="flex items-start justify-between gap-3">
@@ -475,18 +474,23 @@ export default function CommunityPage() {
                       </p>
                     </div>
 
-                    <p className="text-xs text-navy/75 mt-3 leading-relaxed line-clamp-3">{member.bio}</p>
+                    <p className="text-xs text-navy/70 mt-2.5 line-clamp-2">{member.bio}</p>
 
-                    <div className="flex flex-wrap gap-1.5 mt-4">
-                      {member.skills.map((skill) => (
-                        <span
-                          key={skill}
-                          className="px-2 py-0.5 rounded bg-ivory-soft border border-navy/12 text-[11px] font-medium text-navy/85"
-                        >
-                          {skill}
-                        </span>
-                      ))}
-                    </div>
+                    {member.skills.filter((s) => s !== "SANGAM-2026" && s !== "Alumni Directory").length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 mt-3">
+                        {member.skills
+                          .filter((s) => s !== "SANGAM-2026" && s !== "Alumni Directory")
+                          .slice(0, 3)
+                          .map((skill) => (
+                            <span
+                              key={skill}
+                              className="px-2 py-0.5 rounded bg-ivory-soft border border-navy/12 text-[10px] font-medium text-navy/85"
+                            >
+                              {skill}
+                            </span>
+                          ))}
+                      </div>
+                    )}
                   </div>
 
                   <div className="mt-5 pt-4 border-t border-navy/10 flex items-center justify-between text-xs gap-2">

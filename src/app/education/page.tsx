@@ -372,21 +372,19 @@ export default function EducationPage() {
   return (
     <div className="bg-ivory text-navy">
       {/* 1. Hero Section */}
-      <section className="relative bg-navy text-ivory border-b-4 border-gold overflow-hidden">
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 py-14 lg:py-20">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-            <div className="lg:col-span-8 space-y-5">
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full badge-gold-on-navy text-xs font-semibold tracking-[0.18em] uppercase">
+      <section className="relative bg-navy hero-3d-grid text-ivory border-b-4 border-gold overflow-hidden">
+        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 py-12 lg:py-16">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+            <div className="lg:col-span-8 space-y-4">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full badge-gold-on-navy text-xs font-semibold tracking-[0.16em] uppercase">
                 <GraduationCap className="w-4 h-4 text-gold" />
-                <span>Academic Excellence & Merit Upliftment</span>
+                <span>Scholarships &amp; Study Tracks</span>
               </div>
               <h1 className="font-editorial text-3xl sm:text-5xl font-bold leading-tight text-ivory">
-                Education, Scholarships & Learning Centre
+                Education, Scholarships &amp; Learning Hub
               </h1>
-              <p className="text-base sm:text-lg text-ivory/80 max-w-2xl leading-relaxed">
-                Discover merit, need-based, and girls-in-STEM scholarships backed by our alumni corpus,
-                check your eligibility in seconds, submit verified online applications, and prepare with
-                curated GATE, RAS/UPSC, and placement study tracks.
+              <p className="text-sm sm:text-base text-ivory/80 max-w-xl">
+                Check eligibility in seconds, apply online, and access GATE, RAS &amp; placement prep tracks.
               </p>
 
               <div className="flex flex-wrap gap-3 pt-2">

@@ -9,7 +9,7 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/",
     display: "standalone",
     background_color: "#FFFFFF",
-    theme_color: "#142157",
+    theme_color: "#0B3270",
     icons: [
       {
         src: "/eca-logo.jpg",

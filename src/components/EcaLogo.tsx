@@ -23,7 +23,7 @@ export function EcaLogo({
       alt={alt}
       width={size}
       height={size}
-      className={`object-contain rounded-xl bg-white shrink-0 select-none ${className}`}
+      className={`object-contain rounded-xl bg-white p-0.5 ring-1 ring-gold/45 shadow-sm shrink-0 select-none ${className}`}
       style={{ width: size, height: size }}
     />
   );

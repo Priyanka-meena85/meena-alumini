@@ -272,18 +272,17 @@ export default function OpportunitiesPage() {
   return (
     <div className="bg-ivory text-navy">
       {/* Hero Banner */}
-      <section className="bg-navy text-ivory py-14 border-b-4 border-gold relative overflow-hidden">
+      <section className="bg-navy hero-3d-grid text-ivory py-12 border-b-4 border-gold relative overflow-hidden">
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6">
           <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full badge-gold-on-navy text-[11px] font-bold uppercase tracking-[0.16em]">
             <Briefcase className="w-3.5 h-3.5 text-gold" />
-            Careers, Events & Recognition
+            Careers, Events &amp; Recognition
           </span>
           <h1 className="font-editorial text-3xl sm:text-5xl font-bold mt-3 leading-tight">
-            Opportunities, Annual Conclaves & Achievements
+            Jobs, Conclaves &amp; Achievements
           </h1>
-          <p className="text-ivory/80 max-w-3xl mt-3.5 leading-relaxed">
-            Explore verified PSU notifications, alumni referrals, and remote internships; generate instant QR Event
-            Passes; and submit student or alumni milestones for recognition.
+          <p className="text-sm sm:text-base text-ivory/80 max-w-xl mt-2.5">
+            PSU alerts, alumni referrals, instant QR event passes, and community milestones.
           </p>
 
           <div className="mt-7 flex flex-wrap gap-3">

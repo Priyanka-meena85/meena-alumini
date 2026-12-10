@@ -80,17 +80,18 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
       </div>
 
       {/* Main Sticky Navigation */}
-      <header className="no-print sticky top-0 z-40 bg-ivory/95 backdrop-blur-md border-b border-navy/12 shadow-[0_1px_12px_rgba(20,33,87,0.05)]">
+      <header className="no-print sticky top-0 z-40 bg-ivory/95 backdrop-blur-md shadow-[0_2px_16px_rgba(11,50,112,0.08)]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <div className="flex items-center justify-between h-[72px] gap-3">
             {/* Brand Emblem */}
             <Link href="/" className="flex items-center gap-2.5 shrink-0 group">
-              <EcaLogo size={44} className="transition-transform group-hover:scale-105" />
+              <EcaLogo size={46} className="transition-transform group-hover:scale-105" />
               <div className="leading-tight">
-                <span className="block font-editorial font-bold text-sm sm:text-base xl:text-lg text-navy tracking-tight whitespace-nowrap">
-                  GT ECA Meena Association
+                <span className="block font-editorial font-extrabold text-sm sm:text-base xl:text-lg text-navy tracking-tight whitespace-nowrap">
+                  ECA MEENA
                 </span>
-                <span className="block text-[10px] uppercase tracking-[0.12em] text-navy/65 font-semibold whitespace-nowrap">
+                <span className="block h-[2px] w-full rounded-full bg-gradient-to-r from-saffron via-gold to-sky my-0.5" />
+                <span className="block text-[9.5px] uppercase tracking-[0.11em] text-gold-deep font-bold whitespace-nowrap">
                   Educational &amp; Welfare Association
                 </span>
               </div>
@@ -210,6 +211,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
         )}
+        <div className="h-[3px] w-full logo-ribbon" aria-hidden="true" />
       </header>
 
       {/* Main Content */}
