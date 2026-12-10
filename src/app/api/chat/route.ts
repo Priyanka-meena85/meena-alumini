@@ -1,0 +1,47 @@
+import { createAgentUIStreamResponse } from "ai";
+import { sahayakAgent } from "@/lib/ai/sahayak-agent";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+function hasGatewayCredentials(): boolean {
+  return Boolean(
+    process.env.AI_GATEWAY_API_KEY?.trim() || process.env.VERCEL_OIDC_TOKEN?.trim()
+  );
+}
+
+export async function POST(request: Request) {
+  if (!hasGatewayCredentials()) {
+    return Response.json(
+      {
+        error:
+          "AI Gateway credentials are not configured. Set AI_GATEWAY_API_KEY locally or enable Vercel OIDC in production.",
+        code: "AI_GATEWAY_AUTH_MISSING",
+      },
+      { status: 503 }
+    );
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json({ error: "Invalid JSON request body." }, { status: 400 });
+  }
+
+  const messages = (body as { messages?: unknown })?.messages;
+  if (!Array.isArray(messages)) {
+    return Response.json({ error: "Request body must include a messages array." }, { status: 400 });
+  }
+
+  try {
+    return await createAgentUIStreamResponse({
+      agent: sahayakAgent,
+      uiMessages: messages,
+      abortSignal: request.signal,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to run AI agent.";
+    return Response.json({ error: message }, { status: 500 });
+  }
+}
