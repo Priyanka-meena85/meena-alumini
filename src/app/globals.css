@@ -9,8 +9,8 @@
   --color-gold: #C89B3C;
   --color-gold-deep: #A67B22;
 
-  --font-sans: "Inter", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
-  --font-serif: "Playfair Display", Georgia, Cambria, "Times New Roman", serif;
+  --font-sans: var(--font-inter), "Inter", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-playfair), "Playfair Display", Georgia, Cambria, "Times New Roman", serif;
 }
 
 :root {
