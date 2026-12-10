@@ -1,20 +1,43 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { appendAuditLog, nowIstString, pushNotification, readDatabase, writeDatabase } from "@/lib/store";
-import { AdminRole, ApprovalStatus, GranularPermission, Member } from "@/lib/types";
+import {
+  appendAuditLog,
+  getStorageMode,
+  hydrateDatabase,
+  nowIstString,
+  pushNotification,
+  readDatabase,
+  writeDatabase,
+} from "@/lib/store";
+import { AdminRole, ApprovalStatus, GranularPermission, Member, PlatformDatabase } from "@/lib/types";
 import { hasGranularPermission, hasPermission } from "@/lib/rbac";
 import { computeProfileCompletion } from "@/lib/seed-data";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
+function storageHeaders(): Record<string, string> {
+  return {
+    "Cache-Control": "no-store, max-age=0",
+    "X-Platform-Storage": getStorageMode(),
+  };
+}
+
+async function commitDb(db: PlatformDatabase, extra: Record<string, unknown> = {}) {
+  await writeDatabase(db);
+  return NextResponse.json({ ok: true, ...extra, db }, { headers: storageHeaders() });
+}
+
 export async function GET() {
-  const db = readDatabase();
-  return NextResponse.json(db);
+  const db = await readDatabase();
+  return NextResponse.json(db, { headers: storageHeaders() });
 }
 
 function normalizePhone(phone: string): string {
   return phone.replace(/\D/g, "").slice(-10);
 }
 
-function nextMemberId(db: ReturnType<typeof readDatabase>): string {
+function nextMemberId(db: PlatformDatabase): string {
   const maxNum = db.members.reduce((max, m) => {
     const match = m.id.match(/(\d+)$/);
     const val = match ? parseInt(match[1], 10) : 100;
@@ -332,7 +355,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const db = readDatabase();
+    const storageMode = getStorageMode();
+    const rawBody = body as { clientDb?: Partial<PlatformDatabase> };
+    const db =
+      storageMode === "ephemeral" && rawBody.clientDb && typeof rawBody.clientDb === "object"
+        ? hydrateDatabase(rawBody.clientDb)
+        : await readDatabase();
     const data = parsed.data;
 
     switch (data.action) {
@@ -381,8 +409,7 @@ export async function POST(req: NextRequest) {
           `Your registration (${newMember.id}) has been received and queued for verification.`,
           "Email"
         );
-        writeDatabase(db);
-        return NextResponse.json({ ok: true, member: newMember, db });
+        return commitDb(db, { member: newMember });
       }
 
       case "admin_add_member": {
@@ -421,8 +448,7 @@ export async function POST(req: NextRequest) {
         newMember.profileCompletion = computeProfileCompletion(newMember);
         db.members.unshift(newMember);
         appendAuditLog(db, actorName, actorRole, `Manually added member (${status})`, `${newMember.id} · ${newMember.fullName}`);
-        writeDatabase(db);
-        return NextResponse.json({ ok: true, member: newMember, db });
+        return commitDb(db, { member: newMember });
       }
 
       case "admin_edit_member": {
@@ -444,8 +470,7 @@ export async function POST(req: NextRequest) {
           action: "Edited member profile fields",
         });
         appendAuditLog(db, data.payload.actorName, data.payload.actorRole, "Edited member profile", member.id);
-        writeDatabase(db);
-        return NextResponse.json({ ok: true, member, db });
+        return commitDb(db, { member });
       }
 
       case "member_update_self": {
@@ -463,8 +488,7 @@ export async function POST(req: NextRequest) {
           actor: member.fullName,
           action: "Updated self-service profile details",
         });
-        writeDatabase(db);
-        return NextResponse.json({ ok: true, member, db });
+        return commitDb(db, { member });
       }
 
       case "admin_member_lifecycle": {
@@ -494,8 +518,7 @@ export async function POST(req: NextRequest) {
           const removed = db.members[idx];
           db.members.splice(idx, 1);
           appendAuditLog(db, actorName, actorRole, "Permanently deleted member record", `${removed.id} (${removed.fullName})`);
-          writeDatabase(db);
-          return NextResponse.json({ ok: true, db });
+          return commitDb(db);
         }
 
         const member = db.members[idx];
@@ -547,8 +570,7 @@ export async function POST(req: NextRequest) {
           `Member ${operation} -> ${nextStatus}${reason ? ` (${reason})` : ""}`,
           member.id
         );
-        writeDatabase(db);
-        return NextResponse.json({ ok: true, member, db });
+        return commitDb(db, { member });
       }
 
       case "admin_bulk_import": {
@@ -615,8 +637,7 @@ export async function POST(req: NextRequest) {
           `Bulk imported ${importedCount} members (${skippedDuplicates} duplicates skipped)`,
           "Member CRM"
         );
-        writeDatabase(db);
-        return NextResponse.json({ ok: true, importedCount, skippedDuplicates, db });
+        return commitDb(db, { importedCount, skippedDuplicates });
       }
 
       case "update_role_permissions": {
@@ -634,8 +655,7 @@ export async function POST(req: NextRequest) {
           `Updated permissions for role '${data.payload.targetRole}' (${data.payload.permissions.join(", ")})`,
           data.payload.targetRole
         );
-        writeDatabase(db);
-        return NextResponse.json({ ok: true, db });
+        return commitDb(db);
       }
 
       case "add_expense": {
@@ -665,8 +685,7 @@ export async function POST(req: NextRequest) {
           `Recorded ₹${data.payload.amountInr.toLocaleString("en-IN")} expense (${data.payload.fund})`,
           expense.voucherNo
         );
-        writeDatabase(db);
-        return NextResponse.json({ ok: true, expense, db });
+        return commitDb(db, { expense });
       }
 
       case "submit_complaint": {
@@ -684,8 +703,7 @@ export async function POST(req: NextRequest) {
           `${comp.memberName} (${comp.memberId}) submitted: ${comp.subject}`,
           "In-App"
         );
-        writeDatabase(db);
-        return NextResponse.json({ ok: true, complaint: comp, db });
+        return commitDb(db, { complaint: comp });
       }
 
       case "resolve_complaint": {
@@ -700,15 +718,13 @@ export async function POST(req: NextRequest) {
           `Updated complaint ${comp.id} to ${comp.status}`,
           comp.memberId
         );
-        writeDatabase(db);
-        return NextResponse.json({ ok: true, db });
+        return commitDb(db);
       }
 
       case "mark_notification_read": {
         const n = db.notifications.find((x) => x.id === data.payload.id);
         if (n) n.read = true;
-        writeDatabase(db);
-        return NextResponse.json({ ok: true, db });
+        return commitDb(db);
       }
 
       case "apply_scholarship": {
@@ -733,8 +749,7 @@ export async function POST(req: NextRequest) {
           receiptCode: `RCPT-SCH-${suffix}`,
         };
         db.scholarshipApplications.unshift(app);
-        writeDatabase(db);
-        return NextResponse.json({ ok: true, application: app, db });
+        return commitDb(db, { application: app });
       }
 
       case "submit_welfare": {
@@ -747,8 +762,7 @@ export async function POST(req: NextRequest) {
           submittedAt: new Date().toISOString().slice(0, 10),
         };
         db.welfareRequests.unshift(reqItem);
-        writeDatabase(db);
-        return NextResponse.json({ ok: true, welfareRequest: reqItem, db });
+        return commitDb(db, { welfareRequest: reqItem });
       }
 
       case "create_donation": {
@@ -769,8 +783,7 @@ export async function POST(req: NextRequest) {
         if (summary) {
           summary.collectedInr += data.payload.amountInr;
         }
-        writeDatabase(db);
-        return NextResponse.json({ ok: true, donation, db });
+        return commitDb(db, { donation });
       }
 
       case "book_mentorship": {
@@ -789,8 +802,7 @@ export async function POST(req: NextRequest) {
           createdAt: new Date().toISOString().slice(0, 10),
         };
         db.mentorshipBookings.unshift(booking);
-        writeDatabase(db);
-        return NextResponse.json({ ok: true, booking, db });
+        return commitDb(db, { booking });
       }
 
       case "register_event": {
@@ -811,8 +823,7 @@ export async function POST(req: NextRequest) {
         };
         ev.registrationsCount += 1;
         db.eventRegistrations.unshift(reg);
-        writeDatabase(db);
-        return NextResponse.json({ ok: true, registration: reg, db });
+        return commitDb(db, { registration: reg });
       }
 
       case "post_opportunity": {
@@ -822,8 +833,7 @@ export async function POST(req: NextRequest) {
           isApproved: true,
         };
         db.opportunities.unshift(job);
-        writeDatabase(db);
-        return NextResponse.json({ ok: true, opportunity: job, db });
+        return commitDb(db, { opportunity: job });
       }
 
       case "submit_achievement": {
@@ -834,8 +844,7 @@ export async function POST(req: NextRequest) {
           featured: false,
         };
         db.news.unshift(item);
-        writeDatabase(db);
-        return NextResponse.json({ ok: true, newsItem: item, db });
+        return commitDb(db, { newsItem: item });
       }
 
       case "admin_update": {
@@ -880,8 +889,7 @@ export async function POST(req: NextRequest) {
         }
 
         appendAuditLog(db, actorName, role, `Updated ${entity} status to ${status}`, id);
-        writeDatabase(db);
-        return NextResponse.json({ ok: true, db });
+        return commitDb(db);
       }
     }
   } catch {

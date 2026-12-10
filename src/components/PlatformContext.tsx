@@ -1,8 +1,12 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from "react";
 import { Language, PlatformDatabase } from "@/lib/types";
 import { SEED_DATABASE } from "@/lib/seed-data";
+
+const LOCAL_STORAGE_DB_KEY = "ecameena_platform_db_v1";
+
+type StorageMode = "redis" | "file" | "ephemeral";
 
 interface ToastMessage {
   id: string;
@@ -23,12 +27,47 @@ interface PlatformContextValue {
 
 const PlatformContext = createContext<PlatformContextValue | null>(null);
 
+function readLocalSnapshot(): PlatformDatabase | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(LOCAL_STORAGE_DB_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PlatformDatabase>;
+    if (Array.isArray(parsed.members) && Array.isArray(parsed.scholarships)) {
+      return { ...SEED_DATABASE, ...parsed } as PlatformDatabase;
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return null;
+}
+
+function writeLocalSnapshot(nextDb: PlatformDatabase): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(LOCAL_STORAGE_DB_KEY, JSON.stringify(nextDb));
+  } catch {
+    // Ignore quota/storage errors
+  }
+}
+
 export function PlatformProvider({ children }: { children: React.ReactNode }) {
   const [db, setDb] = useState<PlatformDatabase>(SEED_DATABASE);
   const [isLoaded, setIsLoaded] = useState(false);
   const [language, setLanguage] = useState<Language>("en");
   const [activeMemberId, setActiveMemberId] = useState<string>("ECAM-2026-0108");
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  const dbRef = useRef<PlatformDatabase>(SEED_DATABASE);
+  const storageModeRef = useRef<StorageMode>("file");
+
+  const applyDb = useCallback((nextDb: PlatformDatabase, mode?: StorageMode) => {
+    dbRef.current = nextDb;
+    setDb(nextDb);
+    if ((mode ?? storageModeRef.current) === "ephemeral") {
+      writeLocalSnapshot(nextDb);
+    }
+  }, []);
 
   const notify = useCallback((text: string) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -42,15 +81,30 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
     try {
       const res = await fetch("/api/platform", { cache: "no-store" });
       if (res.ok) {
-        const json = (await res.json()) as PlatformDatabase;
-        setDb(json);
+        const headerMode = res.headers.get("X-Platform-Storage") as StorageMode | null;
+        const mode: StorageMode =
+          headerMode === "redis" || headerMode === "file" || headerMode === "ephemeral"
+            ? headerMode
+            : "file";
+        storageModeRef.current = mode;
+
+        const serverDb = (await res.json()) as PlatformDatabase;
+        if (mode === "ephemeral") {
+          const localSaved = readLocalSnapshot();
+          applyDb(localSaved ?? serverDb, mode);
+        } else {
+          applyDb(serverDb, mode);
+        }
       }
     } catch {
-      // Keep seed fallback if offline
+      const localSaved = readLocalSnapshot();
+      if (localSaved) {
+        applyDb(localSaved, "ephemeral");
+      }
     } finally {
       setIsLoaded(true);
     }
-  }, []);
+  }, [applyDb]);
 
   useEffect(() => {
     refreshDb();
@@ -59,11 +113,19 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
   const mutatePlatform = useCallback(
     async (action: string, payload: Record<string, unknown>) => {
       try {
+        const requestBody: Record<string, unknown> = { action, payload };
+        if (storageModeRef.current === "ephemeral") {
+          requestBody.clientDb = dbRef.current;
+        }
         const res = await fetch("/api/platform", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action, payload }),
+          body: JSON.stringify(requestBody),
         });
+        const headerMode = res.headers.get("X-Platform-Storage") as StorageMode | null;
+        if (headerMode === "redis" || headerMode === "file" || headerMode === "ephemeral") {
+          storageModeRef.current = headerMode;
+        }
         const json = (await res.json()) as Record<string, unknown>;
         if (!res.ok) {
           const msg = (json.error as string) || "Request failed";
@@ -71,7 +133,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
           return { ok: false, error: msg };
         }
         if (json.db) {
-          setDb(json.db as PlatformDatabase);
+          applyDb(json.db as PlatformDatabase);
         }
         return { ok: true, data: json };
       } catch {
@@ -79,7 +141,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: "Network error" };
       }
     },
-    [notify]
+    [applyDb, notify]
   );
 
   return (

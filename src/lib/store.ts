@@ -4,17 +4,44 @@ import { computeProfileCompletion, SEED_DATABASE } from "./seed-data";
 import { DEFAULT_GRANULAR_ROLE_PERMISSIONS } from "./rbac";
 import { PlatformDatabase, AdminRole, Member } from "./types";
 
+export type StorageMode = "redis" | "file" | "ephemeral";
+
 const DATA_DIR = path.join(process.cwd(), "data");
 const DB_FILE = path.join(DATA_DIR, "platform-db.json");
 const TMP_DB_FILE = "/tmp/eca-meena-platform-db.json";
+const REDIS_KEY = "ecameena:platform-db:v1";
 
 let memoryCache: PlatformDatabase | null = null;
+let detectedReadOnlyFs = false;
+
+function getRedisConfig(): { url: string; token: string } | null {
+  const url =
+    process.env.UPSTASH_REDIS_REST_URL ||
+    process.env.KV_REST_API_URL ||
+    "";
+  const token =
+    process.env.UPSTASH_REDIS_REST_TOKEN ||
+    process.env.KV_REST_API_TOKEN ||
+    "";
+  if (url.trim() && token.trim()) {
+    return { url: url.trim().replace(/\/+$/, ""), token: token.trim() };
+  }
+  return null;
+}
+
+export function getStorageMode(): StorageMode {
+  if (getRedisConfig()) return "redis";
+  if (detectedReadOnlyFs || process.env.VERCEL === "1" || Boolean(process.env.VERCEL_ENV)) {
+    return "ephemeral";
+  }
+  return "file";
+}
 
 function cloneSeed(): PlatformDatabase {
   return JSON.parse(JSON.stringify(SEED_DATABASE)) as PlatformDatabase;
 }
 
-function hydrateDatabase(rawDb: Partial<PlatformDatabase>): PlatformDatabase {
+export function hydrateDatabase(rawDb: Partial<PlatformDatabase>): PlatformDatabase {
   const seed = cloneSeed();
   const members: Member[] = (rawDb.members ?? seed.members).map((m) => {
     const passing = m.passingYear || m.batchYear || "2026";
@@ -28,9 +55,10 @@ function hydrateDatabase(rawDb: Partial<PlatformDatabase>): PlatformDatabase {
       degree: m.degree || "B.Tech",
       mobileVerified: typeof m.mobileVerified === "boolean" ? m.mobileVerified : true,
       emailVerified: typeof m.emailVerified === "boolean" ? m.emailVerified : true,
-      history: Array.isArray(m.history) && m.history.length > 0
-        ? m.history
-        : [{ timestamp: `${m.joinedDate} 10:00 IST`, actor: "System", action: `Enrolled (${m.status})` }],
+      history:
+        Array.isArray(m.history) && m.history.length > 0
+          ? m.history
+          : [{ timestamp: `${m.joinedDate} 10:00 IST`, actor: "System", action: `Enrolled (${m.status})` }],
       profileCompletion: 0,
     };
     hydrated.profileCompletion = computeProfileCompletion(hydrated);
@@ -48,52 +76,110 @@ function hydrateDatabase(rawDb: Partial<PlatformDatabase>): PlatformDatabase {
   };
 }
 
-export function readDatabase(): PlatformDatabase {
+async function redisCommand(
+  config: { url: string; token: string },
+  command: unknown[]
+): Promise<{ result?: unknown } | null> {
   try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
-    if (!fs.existsSync(DB_FILE)) {
-      const initial = cloneSeed();
-      fs.writeFileSync(DB_FILE, JSON.stringify(initial, null, 2), "utf-8");
-      memoryCache = initial;
-      return initial;
-    }
-    const raw = fs.readFileSync(DB_FILE, "utf-8");
-    const parsed = hydrateDatabase(JSON.parse(raw) as Partial<PlatformDatabase>);
-    memoryCache = parsed;
-    return parsed;
+    const res = await fetch(config.url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${config.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(command),
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as { result?: unknown };
   } catch {
-    try {
-      if (fs.existsSync(TMP_DB_FILE)) {
-        const raw = fs.readFileSync(TMP_DB_FILE, "utf-8");
-        const parsed = hydrateDatabase(JSON.parse(raw) as Partial<PlatformDatabase>);
-        memoryCache = parsed;
-        return parsed;
-      }
-    } catch {
-      // ignore /tmp read errors on Windows or restricted envs
-    }
-    if (!memoryCache) {
-      memoryCache = cloneSeed();
-    }
-    return memoryCache;
+    return null;
   }
 }
 
-export function writeDatabase(db: PlatformDatabase): void {
-  memoryCache = db;
-  try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
+export async function readDatabase(): Promise<PlatformDatabase> {
+  const redis = getRedisConfig();
+  if (redis) {
+    const res = await redisCommand(redis, ["GET", REDIS_KEY]);
+    if (res && typeof res.result === "string" && res.result.trim()) {
+      try {
+        const parsed = hydrateDatabase(JSON.parse(res.result) as Partial<PlatformDatabase>);
+        memoryCache = parsed;
+        return parsed;
+      } catch {
+        // Fall through to seed if stored JSON is malformed
+      }
     }
-    fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2), "utf-8");
-  } catch {
+    const initial = memoryCache ?? cloneSeed();
+    await redisCommand(redis, ["SET", REDIS_KEY, JSON.stringify(initial)]);
+    memoryCache = initial;
+    return initial;
+  }
+
+  if (getStorageMode() === "file") {
     try {
-      fs.writeFileSync(TMP_DB_FILE, JSON.stringify(db, null, 2), "utf-8");
+      if (!fs.existsSync(DATA_DIR)) {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+      }
+      if (!fs.existsSync(DB_FILE)) {
+        const initial = cloneSeed();
+        fs.writeFileSync(DB_FILE, JSON.stringify(initial, null, 2), "utf-8");
+        memoryCache = initial;
+        return initial;
+      }
+      const raw = fs.readFileSync(DB_FILE, "utf-8");
+      const parsed = hydrateDatabase(JSON.parse(raw) as Partial<PlatformDatabase>);
+      memoryCache = parsed;
+      return parsed;
     } catch {
-      // Fallback gracefully to in-memory cache
+      detectedReadOnlyFs = true;
     }
+  }
+
+  if (memoryCache) {
+    return memoryCache;
+  }
+
+  try {
+    if (fs.existsSync(TMP_DB_FILE)) {
+      const raw = fs.readFileSync(TMP_DB_FILE, "utf-8");
+      const parsed = hydrateDatabase(JSON.parse(raw) as Partial<PlatformDatabase>);
+      memoryCache = parsed;
+      return parsed;
+    }
+  } catch {
+    // Ignore /tmp read errors on Windows or restricted envs
+  }
+
+  memoryCache = cloneSeed();
+  return memoryCache;
+}
+
+export async function writeDatabase(db: PlatformDatabase): Promise<void> {
+  memoryCache = db;
+
+  const redis = getRedisConfig();
+  if (redis) {
+    await redisCommand(redis, ["SET", REDIS_KEY, JSON.stringify(db)]);
+    return;
+  }
+
+  if (getStorageMode() === "file") {
+    try {
+      if (!fs.existsSync(DATA_DIR)) {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+      }
+      fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2), "utf-8");
+      return;
+    } catch {
+      detectedReadOnlyFs = true;
+    }
+  }
+
+  try {
+    fs.writeFileSync(TMP_DB_FILE, JSON.stringify(db, null, 2), "utf-8");
+  } catch {
+    // Fallback gracefully to in-memory cache
   }
 }
 

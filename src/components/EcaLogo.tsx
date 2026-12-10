@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Image from "next/image";
 
 interface EcaLogoProps {
   size?: number;
@@ -17,7 +18,7 @@ export function EcaLogo({
   alt = "Engineering College Ajmer Emblem",
 }: EcaLogoProps) {
   return (
-    <img
+    <Image
       src="/eca-logo.png"
       alt={alt}
       width={size}
