@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
@@ -64,20 +64,33 @@ type VerificationMatch =
     };
 
 export default function PublicVerifyPage() {
-  const params = useParams<{ id: string }>();
+  const params = useParams<{ id?: string[] | string }>();
   const router = useRouter();
   const { db, isLoaded } = usePlatform();
 
-  const rawId = typeof params?.id === "string" ? params.id : "";
   const decodedId = useMemo(() => {
-    try {
-      return decodeURIComponent(rawId).trim();
-    } catch {
-      return rawId.trim();
-    }
-  }, [rawId]);
+    const rawSegments = Array.isArray(params?.id)
+      ? params.id
+      : typeof params?.id === "string"
+      ? [params.id]
+      : [];
+    return rawSegments
+      .map((seg) => {
+        try {
+          return decodeURIComponent(seg);
+        } catch {
+          return seg;
+        }
+      })
+      .join("/")
+      .trim();
+  }, [params?.id]);
 
   const [lookupCode, setLookupCode] = useState(decodedId);
+
+  useEffect(() => {
+    setLookupCode(decodedId);
+  }, [decodedId]);
 
   const match: VerificationMatch | null = useMemo(() => {
     const query = decodedId.toLowerCase();
@@ -333,7 +346,7 @@ export default function PublicVerifyPage() {
               </div>
             </div>
           </div>
-        ) : (
+        ) : decodedId ? (
           <div className="card-ivory rounded-3xl p-8 sm:p-10 border-2 border-navy/20 text-center space-y-4">
             <div className="w-14 h-14 rounded-2xl bg-navy text-gold border border-gold mx-auto flex items-center justify-center">
               <ShieldAlert className="w-7 h-7" />
@@ -354,6 +367,19 @@ export default function PublicVerifyPage() {
                 Browse Public Directory
               </Link>
             </div>
+          </div>
+        ) : (
+          <div className="card-ivory rounded-3xl p-8 sm:p-10 border-2 border-gold/40 text-center space-y-4">
+            <div className="w-14 h-14 rounded-2xl bg-navy text-gold border border-gold mx-auto flex items-center justify-center">
+              <ShieldCheck className="w-7 h-7" />
+            </div>
+            <h2 className="font-editorial text-2xl font-bold text-navy">
+              Enter a Verification Code Above
+            </h2>
+            <p className="text-sm text-navy/75 max-w-xl mx-auto leading-relaxed">
+              Search any Member ID, Scholarship Receipt Code, Event Pass, or Audited Donation Receipt—or click one of the
+              sample codes above to preview a verified record.
+            </p>
           </div>
         )}
       </section>
