@@ -12,6 +12,7 @@
     "@ai-sdk/google": "^4.0.137",
     "@ai-sdk/openai": "^4.0.133",
     "ai": "^7.1.4",
+    "firebase": "^13.5.0",
     "lucide-react": "^0.511.0",
     "next": "^15.3.3",
     "react": "^19.1.0",

@@ -3,6 +3,15 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from "react";
 import { AdminRole, Language, Member, PlatformDatabase } from "@/lib/types";
 import { SEED_DATABASE } from "@/lib/seed-data";
+import {
+  formatFirebaseAuthError,
+  isFirebaseConfigured,
+  sendFirebaseResetEmail,
+  signInWithFirebaseEmail,
+  signInWithGoogleGmail,
+  signOutFirebaseClient,
+  signUpWithFirebaseEmail,
+} from "@/lib/firebase-client";
 
 const LOCAL_STORAGE_DB_KEY = "ecameena_platform_db_v2";
 
@@ -37,9 +46,14 @@ interface PlatformContextValue {
   ) => Promise<{ ok: boolean; error?: string }>;
   loginMember: (
     identifier: string,
-    secretOrOpts: string | { password?: string; otp?: string; newPassword?: string }
+    secretOrOpts: string | { password?: string }
   ) => Promise<{ ok: boolean; error?: string }>;
+  loginWithGoogle: (
+    targetPortal: "member" | "admin"
+  ) => Promise<{ ok: boolean; error?: string; session?: ClientSession; member?: Member }>;
   signupMember: (payload: Record<string, unknown>) => Promise<{ ok: boolean; error?: string; member?: Member }>;
+  setMemberPassword: (newPassword: string) => Promise<{ ok: boolean; error?: string }>;
+  sendPasswordReset: (email: string) => Promise<{ ok: boolean; error?: string }>;
   logout: () => Promise<void>;
   mutatePlatform: (action: string, payload: Record<string, unknown>) => Promise<{ ok: boolean; data?: Record<string, unknown>; error?: string }>;
   notify: (text: string) => void;
@@ -202,20 +216,110 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
     [refreshDb]
   );
 
-  const loginMember = useCallback(
-    async (
-      identifier: string,
-      secretOrOpts: string | { password?: string; otp?: string; newPassword?: string }
-    ) => {
+  const loginWithGoogle = useCallback(
+    async (targetPortal: "member" | "admin") => {
+      if (!isFirebaseConfigured()) {
+        return {
+          ok: false,
+          error:
+            "Firebase Google OAuth is not configured yet. Add NEXT_PUBLIC_FIREBASE_API_KEY, AUTH_DOMAIN, PROJECT_ID, and APP_ID to .env.local.",
+        };
+      }
       try {
-        const bodyPayload =
-          typeof secretOrOpts === "string"
-            ? { mode: "member_login", identifier, otp: secretOrOpts }
-            : { mode: "member_login", identifier, ...secretOrOpts };
+        const googleAuth = await signInWithGoogleGmail();
         const res = await fetch("/api/auth/session", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(bodyPayload),
+          body: JSON.stringify({
+            mode: "firebase_oauth",
+            idToken: googleAuth.idToken,
+            targetPortal,
+          }),
+        });
+        const json = (await res.json()) as {
+          ok?: boolean;
+          error?: string;
+          session?: ClientSession;
+          member?: Member;
+          db?: PlatformDatabase;
+        };
+        if (!res.ok || !json.ok) {
+          await signOutFirebaseClient();
+          return { ok: false, error: json.error || "Google OAuth authorization failed." };
+        }
+        if (json.db) {
+          hasMutatedLocalRef.current = true;
+          applyDb(json.db, undefined, true);
+        }
+        const nextSession = json.session ?? null;
+        setSession(nextSession);
+        setSessionLoaded(true);
+        if (nextSession?.kind === "member") {
+          setActiveMemberId(nextSession.memberId);
+        }
+        if (!json.db) {
+          await refreshDb(nextSession);
+        }
+        return { ok: true, session: nextSession, member: json.member };
+      } catch (err) {
+        return { ok: false, error: formatFirebaseAuthError(err) };
+      }
+    },
+    [applyDb, refreshDb]
+  );
+
+  const loginMember = useCallback(
+    async (
+      identifier: string,
+      secretOrOpts: string | { password?: string }
+    ) => {
+      try {
+        const password =
+          typeof secretOrOpts === "string" ? secretOrOpts : secretOrOpts.password || "";
+        const trimmedId = identifier.trim();
+
+        // Try Firebase Email/Password sign-in when Firebase is configured and user entered an email
+        if (isFirebaseConfigured() && trimmedId.includes("@") && password) {
+          try {
+            const fbCred = await signInWithFirebaseEmail(trimmedId, password);
+            const fbRes = await fetch("/api/auth/session", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                mode: "firebase_oauth",
+                idToken: fbCred.idToken,
+                targetPortal: "member",
+                passwordForLocalSync: password,
+              }),
+            });
+            const fbJson = (await fbRes.json()) as {
+              ok?: boolean;
+              error?: string;
+              session?: ClientSession;
+              db?: PlatformDatabase;
+            };
+            if (fbRes.ok && fbJson.ok) {
+              if (fbJson.db) {
+                hasMutatedLocalRef.current = true;
+                applyDb(fbJson.db, undefined, true);
+              }
+              const nextSession = fbJson.session ?? null;
+              setSession(nextSession);
+              setSessionLoaded(true);
+              if (nextSession?.kind === "member") {
+                setActiveMemberId(nextSession.memberId);
+              }
+              return { ok: true };
+            }
+          } catch {
+            // Fall through to local scrypt credential check (for accounts created before Firebase config)
+          }
+        }
+
+        const res = await fetch("/api/auth/session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mode: "member_login", identifier: trimmedId, password }),
         });
         const json = (await res.json()) as { ok?: boolean; error?: string; session?: ClientSession };
         if (!res.ok || !json.ok) {
@@ -233,16 +337,34 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: "Network error during sign-in." };
       }
     },
-    [refreshDb]
+    [applyDb, refreshDb]
   );
 
   const signupMember = useCallback(
     async (payload: Record<string, unknown>) => {
       try {
+        let firebaseIdToken: string | undefined;
+        const email = typeof payload.email === "string" ? payload.email.trim() : "";
+        const password = typeof payload.password === "string" ? payload.password : "";
+        const fullName = typeof payload.fullName === "string" ? payload.fullName.trim() : "";
+
+        if (isFirebaseConfigured() && email && password.length >= 6) {
+          try {
+            const fbUser = await signUpWithFirebaseEmail(email, password, fullName);
+            firebaseIdToken = fbUser.idToken;
+          } catch (fbErr) {
+            return { ok: false, error: formatFirebaseAuthError(fbErr) };
+          }
+        }
+
         const res = await fetch("/api/auth/session", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ mode: "member_signup", ...payload }),
+          body: JSON.stringify({
+            mode: "member_signup",
+            ...payload,
+            ...(firebaseIdToken ? { firebaseIdToken } : {}),
+          }),
         });
         const json = (await res.json()) as {
           ok?: boolean;
@@ -272,13 +394,48 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
     [applyDb]
   );
 
+  const setMemberPassword = useCallback(async (newPassword: string) => {
+    try {
+      const res = await fetch("/api/auth/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "member_set_password", newPassword }),
+      });
+      const json = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || "Could not update password." };
+      }
+      return { ok: true };
+    } catch {
+      return { ok: false, error: "Network error while saving password." };
+    }
+  }, []);
+
+  const sendPasswordReset = useCallback(async (email: string) => {
+    if (!isFirebaseConfigured()) {
+      return {
+        ok: false,
+        error: "Password reset emails require Firebase Auth configuration in .env.local.",
+      };
+    }
+    try {
+      await sendFirebaseResetEmail(email);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: formatFirebaseAuthError(err) };
+    }
+  }, []);
+
   const logout = useCallback(async () => {
     try {
-      await fetch("/api/auth/session", { method: "DELETE" });
+      await Promise.all([
+        fetch("/api/auth/session", { method: "DELETE" }),
+        signOutFirebaseClient(),
+      ]);
     } finally {
       setSession(null);
       await refreshDb(null);
-      notify("Signed out of session.");
+      notify("Signed out securely.");
     }
   }, [notify, refreshDb]);
 
@@ -335,7 +492,10 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         refreshSession,
         loginAdmin,
         loginMember,
+        loginWithGoogle,
         signupMember,
+        setMemberPassword,
+        sendPasswordReset,
         logout,
         mutatePlatform,
         notify,

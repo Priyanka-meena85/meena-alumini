@@ -7,17 +7,25 @@ import {
   hashPasswordScrypt,
   verifyAdminMfa,
   verifyAdminPasscode,
-  verifyMemberOtp,
   verifyPasswordScrypt,
 } from "@/lib/auth";
+import { verifyFirebaseIdToken } from "@/lib/firebase-server";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { sanitizeDatabaseForViewer } from "@/lib/sanitize";
 import { getStrictCorsHeaders, sanitizePayloadStrings, verifySameOrigin } from "@/lib/security";
 import { computeProfileCompletion } from "@/lib/seed-data";
-import { nowIstString, readDatabase, writeDatabase } from "@/lib/store";
-import { Member } from "@/lib/types";
+import { appendAuditLog, nowIstString, pushNotification, readDatabase, writeDatabase } from "@/lib/store";
+import { AdminRole, Member } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
+
+function parseEmailList(raw: string | undefined): string[] {
+  if (!raw) return [];
+  return raw
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+}
 
 const adminLoginSchema = z.object({
   mode: z.literal("admin_login"),
@@ -27,33 +35,57 @@ const adminLoginSchema = z.object({
   mfaCode: z.string().max(16).optional(),
 });
 
+const firebaseOAuthSchema = z.object({
+  mode: z.literal("firebase_oauth"),
+  idToken: z.string().min(20),
+  targetPortal: z.enum(["member", "admin"]).default("member"),
+  passwordForLocalSync: z.string().min(6).max(120).optional(),
+  signupProfile: z
+    .object({
+      fullName: z.string().min(2).max(100).optional(),
+      phone: z.string().max(30).optional(),
+      department: z.string().max(40).optional(),
+      admissionYear: z.string().max(10).optional(),
+      passingYear: z.string().max(10).optional(),
+      degree: z.string().max(30).optional(),
+      category: z
+        .enum(["Life Member", "Alumni Member", "Student Member", "Patron Member", "Honorary Fellow"])
+        .optional(),
+      city: z.string().max(60).optional(),
+      state: z.string().max(60).optional(),
+      occupation: z.string().max(80).optional(),
+      organization: z.string().max(120).optional(),
+      designation: z.string().max(80).optional(),
+    })
+    .optional(),
+});
+
 const memberLoginSchema = z.object({
   mode: z.literal("member_login"),
   identifier: z.string().min(2).max(120),
-  password: z.string().max(120).optional(),
-  otp: z.string().max(16).optional(),
-  newPassword: z.string().min(6).max(120).optional(),
+  password: z.string().min(1).max(120),
 });
 
 const memberSignupSchema = z.object({
   mode: z.literal("member_signup"),
   fullName: z.string().min(2).max(100),
-  email: z.string().email().or(z.literal("")).default(""),
+  email: z.string().email(),
   phone: z.string().min(8).or(z.literal("")).default(""),
   password: z.string().min(6).max(120),
+  firebaseIdToken: z.string().optional(),
   department: z.string().min(2).default("CSE"),
   admissionYear: z.string().default("2022"),
   passingYear: z.string().default("2026"),
   degree: z.string().default("B.Tech"),
   category: z
     .enum(["Life Member", "Alumni Member", "Student Member", "Patron Member", "Honorary Fellow"])
-    .default("Student Member"),
+    .default("Alumni Member"),
   address: z.string().optional(),
   city: z.string().default("Ajmer"),
   state: z.string().default("Rajasthan"),
-  occupation: z.string().default("Student"),
-  organization: z.string().default("GT ECA Meena Educational & Welfare Association"),
-  designation: z.string().default("Student"),
+  occupation: z.string().default("Software Engineer"),
+  organization: z.string().default("Engineering College Ajmer"),
+  designation: z.string().default("Alumni Member"),
   academicPercentage: z.number().min(0).max(100).optional(),
   familyIncomeInr: z.number().min(0).optional(),
 });
@@ -65,6 +97,7 @@ const memberSetPasswordSchema = z.object({
 
 const loginUnion = z.discriminatedUnion("mode", [
   adminLoginSchema,
+  firebaseOAuthSchema,
   memberLoginSchema,
   memberSignupSchema,
   memberSetPasswordSchema,
@@ -89,7 +122,7 @@ export async function POST(req: NextRequest) {
   if (!csrf.ok) return csrf.res;
 
   const ip = getClientIp(req);
-  const rl = checkRateLimit(`auth:${ip}`, 25, 5 * 60 * 1000);
+  const rl = checkRateLimit(`auth:${ip}`, 30, 5 * 60 * 1000);
   if (!rl.allowed) {
     return NextResponse.json(
       { error: "Too many authentication attempts. Please wait and try again." },
@@ -155,6 +188,182 @@ export async function POST(req: NextRequest) {
     return res;
   }
 
+  if (data.mode === "firebase_oauth") {
+    let verified;
+    try {
+      verified = await verifyFirebaseIdToken(data.idToken);
+    } catch (err) {
+      return NextResponse.json(
+        { error: (err as Error).message || "Could not verify Google / Firebase session." },
+        { status: 401 }
+      );
+    }
+
+    const db = await readDatabase();
+
+    if (data.targetPortal === "admin") {
+      const superAdmins = parseEmailList(process.env.SUPER_ADMIN_EMAIL);
+      const allowedAdmins = parseEmailList(process.env.ADMIN_ALLOWED_EMAILS);
+      const matchedMember = db.members.find(
+        (m) => m.email && m.email.toLowerCase() === verified.email
+      );
+
+      let resolvedRole: AdminRole | null = null;
+      if (superAdmins.includes(verified.email)) {
+        resolvedRole = "Super Admin";
+      } else if (matchedMember?.assignedAdminRole && matchedMember.status === "Approved") {
+        resolvedRole = matchedMember.assignedAdminRole;
+      } else if (allowedAdmins.includes(verified.email)) {
+        resolvedRole = matchedMember?.assignedAdminRole || "General Secretary";
+      }
+
+      if (!resolvedRole) {
+        return NextResponse.json(
+          {
+            error: `Google account (${verified.email}) is not authorized for Admin CRM access. Ask the Super Admin to assign a Committee Role to your email or configure SUPER_ADMIN_EMAIL.`,
+          },
+          { status: 403 }
+        );
+      }
+
+      const actorName = matchedMember?.fullName || verified.name;
+      appendAuditLog(db, actorName, resolvedRole, "Signed in via Google Gmail OAuth", verified.email);
+      await writeDatabase(db);
+
+      const sessionData = {
+        kind: "admin" as const,
+        role: resolvedRole,
+        actorName,
+      };
+      const res = NextResponse.json(
+        { ok: true, authenticated: true, session: sessionData },
+        { headers: { "Cache-Control": "no-store, max-age=0", ...getStrictCorsHeaders(req) } }
+      );
+      attachSessionCookie(res, sessionData);
+      return res;
+    }
+
+    // Member / Student portal login via verified Google / Firebase token
+    let member = db.members.find(
+      (m) =>
+        (m.firebaseUid && m.firebaseUid === verified.uid) ||
+        (m.email && m.email.toLowerCase() === verified.email)
+    );
+
+    if (member) {
+      if (member.status === "Blocked" || member.status === "Suspended" || member.status === "Deactivated") {
+        return NextResponse.json(
+          { error: `Your account (${member.id}) is currently ${member.status}. Contact Association Governance.` },
+          { status: 403 }
+        );
+      }
+      let dirty = false;
+      if (!member.firebaseUid) {
+        member.firebaseUid = verified.uid;
+        dirty = true;
+      }
+      if (!member.emailVerified && verified.emailVerified) {
+        member.emailVerified = true;
+        dirty = true;
+      }
+      if (data.passwordForLocalSync) {
+        member.passwordHash = hashPasswordScrypt(data.passwordForLocalSync);
+        dirty = true;
+      }
+      if (dirty) {
+        await writeDatabase(db);
+      }
+    } else {
+      // First-time Google Gmail / Firebase user -> provision CRM record cleanly as Pending for admin verification
+      const maxNum = db.members.reduce((max, m) => {
+        const match = m.id.match(/(\d+)$/);
+        const val = match ? parseInt(match[1], 10) : 500;
+        return Math.max(max, val);
+      }, 506);
+      const newId = `ECAM-2026-${String(maxNum + 1).padStart(4, "0")}`;
+      const prof = data.signupProfile;
+      const category = prof?.category || "Alumni Member";
+      const isStudent = category === "Student Member";
+      const passingYear = prof?.passingYear?.trim() || "2026";
+      const admissionYear = prof?.admissionYear?.trim() || "2022";
+
+      member = {
+        id: newId,
+        fullName: prof?.fullName?.trim() || verified.name,
+        email: verified.email,
+        phone: prof?.phone?.trim() || "",
+        passwordHash: data.passwordForLocalSync ? hashPasswordScrypt(data.passwordForLocalSync) : undefined,
+        firebaseUid: verified.uid,
+        mobileVerified: false,
+        emailVerified: verified.emailVerified || true,
+        college: "Engineering College Ajmer",
+        admissionYear,
+        passingYear,
+        batchYear: passingYear,
+        department: prof?.department?.trim() || "CSE",
+        degree: prof?.degree?.trim() || "B.Tech",
+        qualification: `${prof?.degree?.trim() || "B.Tech"} (${prof?.department?.trim() || "CSE"})`,
+        occupation: prof?.occupation?.trim() || (isStudent ? "Student" : "Alumni Member"),
+        organization: prof?.organization?.trim() || "Engineering College Ajmer",
+        designation: prof?.designation?.trim() || (isStudent ? "Student Member" : "Alumni Member"),
+        professionGroup: isStudent ? "Student" : "Engineer",
+        category,
+        city: prof?.city?.trim() || "Ajmer",
+        state: prof?.state?.trim() || "Rajasthan",
+        skills: [prof?.department?.trim() || "CSE", `Batch ${passingYear}`],
+        status: "Pending",
+        joinedDate: new Date().toISOString().slice(0, 10),
+        isMentor: false,
+        isBloodDonor: false,
+        privacyPublicDirectory: true,
+        bio: `${category} enrolled via Google / Firebase Authentication.`,
+        profileCompletion: 0,
+        history: [
+          {
+            timestamp: nowIstString(),
+            actor: prof?.fullName?.trim() || verified.name,
+            action: "Created account via Google / Firebase OAuth (Pending Admin Verification)",
+          },
+        ],
+      };
+      member.profileCompletion = computeProfileCompletion(member);
+      db.members.unshift(member);
+      pushNotification(
+        db,
+        "Admin",
+        "New OAuth Member Registration",
+        `${member.fullName} (${member.email}) signed up via Google OAuth and awaits verification.`,
+        "In-App"
+      );
+      pushNotification(
+        db,
+        member.id,
+        "Welcome to ECA Meena Association",
+        `Your account (${member.id}) was created via ${verified.email}. Complete your profile details while our committee verifies your membership.`,
+        "Email"
+      );
+      await writeDatabase(db);
+    }
+
+    const sessionData = {
+      kind: "member" as const,
+      memberId: member.id,
+      fullName: member.fullName,
+    };
+    const sanitized = sanitizeDatabaseForViewer(db, {
+      ...sessionData,
+      exp: Math.floor(Date.now() / 1000) + 43200,
+    });
+    const cleanMember = sanitized.members.find((m) => m.id === member!.id);
+
+    const res = NextResponse.json(
+      { ok: true, authenticated: true, session: sessionData, member: cleanMember, db: sanitized },
+      { headers: { "Cache-Control": "no-store, max-age=0", ...getStrictCorsHeaders(req) } }
+    );
+    attachSessionCookie(res, sessionData);
+    return res;
+  }
+
   if (data.mode === "member_set_password") {
     const activeSession = getSessionFromRequest(req);
     if (!activeSession || activeSession.kind !== "member") {
@@ -173,7 +382,7 @@ export async function POST(req: NextRequest) {
     });
     await writeDatabase(db);
     return NextResponse.json(
-      { ok: true, message: "Password updated securely." },
+      { ok: true, message: "Password saved securely." },
       { headers: { "Cache-Control": "no-store, max-age=0", ...getStrictCorsHeaders(req) } }
     );
   }
@@ -181,11 +390,21 @@ export async function POST(req: NextRequest) {
   if (data.mode === "member_signup") {
     const emailLower = data.email.trim().toLowerCase();
     const phoneDigits = data.phone.replace(/\D/g, "").slice(-10);
-    if (!emailLower && phoneDigits.length < 8) {
-      return NextResponse.json(
-        { error: "Provide at least an email address or a valid mobile number." },
-        { status: 400 }
-      );
+
+    let firebaseUid: string | undefined;
+    if (data.firebaseIdToken) {
+      try {
+        const verified = await verifyFirebaseIdToken(data.firebaseIdToken);
+        if (verified.email !== emailLower) {
+          return NextResponse.json({ error: "Verified Firebase email mismatch." }, { status: 400 });
+        }
+        firebaseUid = verified.uid;
+      } catch (err) {
+        return NextResponse.json(
+          { error: (err as Error).message || "Invalid Firebase signup token." },
+          { status: 401 }
+        );
+      }
     }
 
     const db = await readDatabase();
@@ -214,12 +433,13 @@ export async function POST(req: NextRequest) {
     const newMember: Member = {
       id: newId,
       fullName: data.fullName.trim(),
-      email: data.email.trim(),
+      email: emailLower,
       phone: data.phone.trim(),
       passwordHash: hashPasswordScrypt(data.password),
+      firebaseUid,
       mobileVerified: Boolean(phoneDigits.length >= 8),
-      emailVerified: Boolean(emailLower),
-      college: "GT ECA Meena Educational & Welfare Association",
+      emailVerified: Boolean(firebaseUid),
+      college: "Engineering College Ajmer",
       admissionYear: data.admissionYear,
       passingYear: data.passingYear,
       batchYear: data.passingYear,
@@ -229,17 +449,17 @@ export async function POST(req: NextRequest) {
       academicPercentage: data.academicPercentage,
       familyIncomeInr: data.familyIncomeInr,
       occupation: data.occupation || (isStudent ? "Student" : "Alumni Member"),
-      organization: data.organization || "GT ECA Meena Educational & Welfare Association",
-      designation: data.designation || (isStudent ? "Student Scholar" : "Alumni"),
+      organization: data.organization || "Engineering College Ajmer",
+      designation: data.designation || (isStudent ? "Student Scholar" : "Alumni Member"),
       professionGroup: isStudent ? "Student" : "Engineer",
       category: data.category,
       address: data.address?.trim() || `${data.city}, ${data.state}`,
       city: data.city.trim() || "Ajmer",
       state: data.state.trim() || "Rajasthan",
       skills: [data.department, `Batch ${data.passingYear}`],
-      status: "Approved",
+      status: "Pending",
       joinedDate: new Date().toISOString().slice(0, 10),
-      isMentor: !isStudent,
+      isMentor: false,
       isBloodDonor: false,
       privacyPublicDirectory: true,
       bio: `${data.category} · ${data.department} (Batch ${data.admissionYear}–${data.passingYear}).`,
@@ -248,12 +468,26 @@ export async function POST(req: NextRequest) {
         {
           timestamp: nowIstString(),
           actor: data.fullName.trim(),
-          action: "Signed up with password & joined GT ECA Meena Directory",
+          action: "Signed up with email & password (Pending Admin Verification)",
         },
       ],
     };
     newMember.profileCompletion = computeProfileCompletion(newMember);
     db.members.unshift(newMember);
+    pushNotification(
+      db,
+      "Admin",
+      "New Member Sign-Up",
+      `${newMember.fullName} (${newMember.email}) created an account and awaits approval.`,
+      "In-App"
+    );
+    pushNotification(
+      db,
+      newMember.id,
+      "Registration Received",
+      `Welcome ${newMember.fullName}! Your membership (${newMember.id}) is Pending committee verification.`,
+      "Email"
+    );
     await writeDatabase(db);
 
     const sessionData = {
@@ -275,7 +509,7 @@ export async function POST(req: NextRequest) {
     return res;
   }
 
-  // member_login
+  // member_login (strict email / ID / phone + password verification; no 1-click bypass)
   const db = await readDatabase();
   const rawTrimmed = data.identifier.trim().toLowerCase();
   const cleaned = data.identifier.replace(/\s+/g, "").toLowerCase();
@@ -288,41 +522,34 @@ export async function POST(req: NextRequest) {
       .filter((p) => p.length >= 8);
     return (
       m.id.toLowerCase() === cleaned ||
-      (m.email && m.email.toLowerCase() === cleaned) ||
-      m.fullName.trim().toLowerCase() === rawTrimmed ||
+      (m.email && m.email.toLowerCase() === rawTrimmed) ||
       (digits.length >= 8 && phoneDigitsList.includes(digits))
     );
   });
 
   if (!member) {
-    return NextResponse.json({ error: "No matching member record found." }, { status: 404 });
+    return NextResponse.json({ error: "No matching account found for that email or Member ID." }, { status: 404 });
   }
 
-  if (member.passwordHash) {
-    if (!data.password || !verifyPasswordScrypt(data.password, member.passwordHash)) {
-      return NextResponse.json({ error: "Invalid account password." }, { status: 401 });
-    }
-  } else {
-    const validOtp = data.otp ? verifyMemberOtp(data.otp) : false;
-    const claimingPassword = Boolean(data.newPassword && data.newPassword.length >= 6 && validOtp);
-    if (!validOtp && !claimingPassword) {
-      return NextResponse.json(
-        {
-          error:
-            "This SANGAM—2026 profile has not set a password yet. Enter verification OTP (or set a new password with OTP) to claim your account.",
-        },
-        { status: 401 }
-      );
-    }
-    if (data.newPassword && data.newPassword.length >= 6) {
-      member.passwordHash = hashPasswordScrypt(data.newPassword);
-      member.history.unshift({
-        timestamp: nowIstString(),
-        actor: member.fullName,
-        action: "Claimed SANGAM—2026 profile and set account password",
-      });
-      await writeDatabase(db);
-    }
+  if (member.status === "Blocked" || member.status === "Suspended" || member.status === "Deactivated") {
+    return NextResponse.json(
+      { error: `Your account (${member.id}) is currently ${member.status}. Contact Association Governance.` },
+      { status: 403 }
+    );
+  }
+
+  if (!member.passwordHash) {
+    return NextResponse.json(
+      {
+        error:
+          "This account uses Google Gmail OAuth or has no password set yet. Sign in with Google (Gmail) using the matching email.",
+      },
+      { status: 401 }
+    );
+  }
+
+  if (!verifyPasswordScrypt(data.password, member.passwordHash)) {
+    return NextResponse.json({ error: "Invalid account password." }, { status: 401 });
   }
 
   const sessionData = {

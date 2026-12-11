@@ -69,6 +69,8 @@ export interface Member {
   email: string;
   phone: string;
   passwordHash?: string;
+  firebaseUid?: string;
+  assignedAdminRole?: AdminRole;
   mobileVerified: boolean;
   emailVerified: boolean;
   college: string;

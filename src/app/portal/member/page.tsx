@@ -5,7 +5,6 @@ import Link from "next/link";
 import {
   AlertCircle,
   Award,
-  BadgeCheck,
   Bell,
   BookOpen,
   Briefcase,
@@ -16,14 +15,16 @@ import {
   Download,
   Edit3,
   ExternalLink,
+  Eye,
+  EyeOff,
   FileText,
   GraduationCap,
   HeartHandshake,
   HelpCircle,
   KeyRound,
   Lock,
+  LogOut,
   Mail,
-  MapPin,
   MessageSquarePlus,
   Phone,
   Printer,
@@ -35,16 +36,15 @@ import {
   Sparkles,
   UserCheck,
   UserPlus,
-  Users,
   X,
 } from "lucide-react";
 import { usePlatform } from "@/components/PlatformContext";
 import { QrCodeMatrix } from "@/components/QrCodeMatrix";
 import { EcaLogo } from "@/components/EcaLogo";
+import { isFirebaseConfigured } from "@/lib/firebase-client";
 import {
   ApprovalStatus,
   ComplaintRecord,
-  Member,
   MemberProfessionGroup,
   MembershipCategory,
   ScholarshipApplication,
@@ -52,7 +52,8 @@ import {
 } from "@/lib/types";
 
 type PanelMode = "alumni" | "student";
-type MemberTab = "overview" | "applications" | "mentorship" | "notifications" | "register";
+type MemberTab = "overview" | "applications" | "mentorship" | "notifications";
+type AuthCardTab = "signin" | "signup";
 
 const SCHOLARSHIP_PIPELINE: ScholarshipApplication["status"][] = [
   "Submitted",
@@ -72,22 +73,11 @@ const WELFARE_PIPELINE: WelfareRequest["status"][] = [
 
 const DEPARTMENTS = ["CSE", "ECE", "Mechanical", "Civil", "Electrical", "IT", "Other"] as const;
 const DEGREES = ["B.Tech", "M.Tech", "Ph.D.", "Diploma"] as const;
-const GENDERS = ["Male", "Female", "Other", "Prefer not to say"] as const;
 const COMPLAINT_CATEGORIES: ComplaintRecord["category"][] = [
   "Membership",
   "Scholarship",
   "Portal Issue",
   "Governance",
-];
-
-const PROFESSION_GROUPS: MemberProfessionGroup[] = [
-  "Engineer",
-  "Government Officer",
-  "Entrepreneur",
-  "Teacher / Professor",
-  "Doctor",
-  "Corporate Professional",
-  "Student",
 ];
 
 const MEMBERSHIP_CATEGORIES: MembershipCategory[] = [
@@ -156,58 +146,72 @@ export default function MemberPortalPage() {
     db,
     isLoaded,
     session,
+    sessionLoaded,
+    loginWithGoogle,
     loginMember,
     signupMember,
+    setMemberPassword,
+    sendPasswordReset,
     logout,
-    activeMemberId,
-    setActiveMemberId,
     mutatePlatform,
     notify,
   } = usePlatform();
+
+  const firebaseReady = isFirebaseConfigured();
 
   const [panelMode, setPanelMode] = useState<PanelMode>("alumni");
   const [activeTab, setActiveTab] = useState<MemberTab>("overview");
   const [showCertificateModal, setShowCertificateModal] = useState(false);
 
-  // Sync initial panelMode, tab, and member selection with URL query parameters
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    const panelParam = params.get("panel");
-    const tabParam = params.get("tab");
-    const memberParam = params.get("member");
-    const editParam = params.get("edit");
+  // Unauthenticated Auth Gateway State
+  const [authTab, setAuthTab] = useState<AuthCardTab>("signin");
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [googleBusy, setGoogleBusy] = useState(false);
 
-    if (memberParam) {
-      setActiveMemberId(memberParam);
-    }
-    if (panelParam === "student") {
-      setPanelMode("student");
-      setActiveTab("applications");
-    } else if (panelParam === "alumni") {
-      setPanelMode("alumni");
-      setActiveTab("overview");
-    }
-    if (tabParam === "register") {
-      setActiveTab("register");
-    }
-    if (editParam === "1") {
-      setActiveTab("overview");
-      setIsEditingProfile(true);
-    }
-  }, [setActiveMemberId]);
-
-  // Account Sign-In / Claim State
+  // Sign In Form State
   const [loginIdentifier, setLoginIdentifier] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
-  const [loginClaimOtp, setLoginClaimOtp] = useState("");
-  const [showClaimOtp, setShowClaimOtp] = useState(false);
-  const [demoLoginBusy, setDemoLoginBusy] = useState<string | null>(null);
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
+  const [loginBusy, setLoginBusy] = useState(false);
 
-  // Inline Edit Profile state
+  // Forgot Password Inline Action State
+  const [showForgotPassword, setShowForgotPassword] = useState(false);
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetBusy, setResetBusy] = useState(false);
+
+  // Create Account / Sign Up Form State
+  const [signupForm, setSignupForm] = useState({
+    fullName: "",
+    email: "",
+    phone: "",
+    password: "",
+    confirmPassword: "",
+    category: "Alumni Member" as MembershipCategory,
+    department: "CSE",
+    admissionYear: "2022",
+    passingYear: "2026",
+    degree: "B.Tech",
+    occupation: "",
+    organization: "",
+    city: "",
+    state: "Rajasthan",
+  });
+  const [showSignupPassword, setShowSignupPassword] = useState(false);
+  const [showSignupConfirmPassword, setShowSignupConfirmPassword] = useState(false);
+  const [signupBusy, setSignupBusy] = useState(false);
+
+  // Authenticated Inline Update / Save Password Card State
+  const [newPasswordInput, setNewPasswordInput] = useState("");
+  const [confirmNewPasswordInput, setConfirmNewPasswordInput] = useState("");
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [passwordSaveBusy, setPasswordSaveBusy] = useState(false);
+  const [passwordSaveError, setPasswordSaveError] = useState<string | null>(null);
+  const [passwordSaveSuccess, setPasswordSaveSuccess] = useState<string | null>(null);
+
+  // Inline Edit Profile State (Authenticated Member Only)
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
-  const [inlineEditOtp, setInlineEditOtp] = useState("2026");
   const [editForm, setEditForm] = useState({
     fullName: "",
     phone: "",
@@ -234,43 +238,7 @@ export default function MemberPortalPage() {
     privacyPublicDirectory: true,
   });
 
-  // Full Registration & Signup Form State
-  const [regForm, setRegForm] = useState({
-    fullName: "",
-    gender: "Male",
-    dateOfBirth: "",
-    phone: "",
-    mobileVerified: false,
-    email: "",
-    emailVerified: false,
-    password: "",
-    college: "GT ECA Meena Educational & Welfare Association",
-    department: "CSE",
-    admissionYear: "2022",
-    passingYear: "2026",
-    degree: "B.Tech",
-    academicPercentage: "",
-    familyIncomeInr: "",
-    occupation: "",
-    organization: "",
-    designation: "",
-    professionGroup: "Engineer" as MemberProfessionGroup,
-    category: "Alumni Member" as MembershipCategory,
-    address: "",
-    city: "",
-    state: "Rajasthan",
-    linkedinUrl: "",
-    skillsText: "",
-    bio: "",
-    isMentor: false,
-    isBloodDonor: false,
-    bloodGroup: "O+",
-    privacyPublicDirectory: true,
-  });
-  const [isSubmittingReg, setIsSubmittingReg] = useState(false);
-  const [regError, setRegError] = useState<string | null>(null);
-
-  // Support / Complaint Desk state
+  // Support / Complaint Desk State
   const [ticketForm, setTicketForm] = useState({
     subject: "",
     category: "Membership" as ComplaintRecord["category"],
@@ -279,11 +247,37 @@ export default function MemberPortalPage() {
   const [isSubmittingTicket, setIsSubmittingTicket] = useState(false);
   const [ticketError, setTicketError] = useState<string | null>(null);
 
-  const activeMember = useMemo(() => {
-    return db.members.find((m) => m.id === activeMemberId) ?? db.members[0];
-  }, [db.members, activeMemberId]);
+  // Sync URL query parameters (panel, tab, edit)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const panelParam = params.get("panel");
+    const tabParam = params.get("tab");
+    const editParam = params.get("edit");
 
-  // Keep inline edit form synchronized when switching activeMember
+    if (panelParam === "student") {
+      setPanelMode("student");
+      setActiveTab("applications");
+    } else if (panelParam === "alumni") {
+      setPanelMode("alumni");
+      setActiveTab("overview");
+    }
+    if (tabParam === "register" || tabParam === "signup") {
+      setAuthTab("signup");
+    }
+    if (editParam === "1") {
+      setActiveTab("overview");
+      setIsEditingProfile(true);
+    }
+  }, []);
+
+  // Resolve activeMember strictly from authenticated member session
+  const activeMember = useMemo(() => {
+    if (session?.kind !== "member") return undefined;
+    return db.members.find((m) => m.id === session.memberId);
+  }, [db.members, session]);
+
+  // Keep inline edit form synchronized with activeMember
   useEffect(() => {
     if (!activeMember) return;
     setEditForm({
@@ -366,6 +360,49 @@ export default function MemberPortalPage() {
     return db.complaints.filter((c) => c.memberId === activeMember.id);
   }, [db.complaints, activeMember]);
 
+  const tabs: { id: MemberTab; label: string; icon: React.ReactNode; badge?: number }[] = useMemo(() => {
+    const allTabs: Record<MemberTab, { id: MemberTab; label: string; icon: React.ReactNode; badge?: number }> = {
+      overview: {
+        id: "overview",
+        label: panelMode === "student" ? "Student ID & Profile" : "Overview, Digital ID & Profile",
+        icon: <QrCode className="w-4 h-4" />,
+      },
+      applications: {
+        id: "applications",
+        label: "Scholarships & Welfare Tracker",
+        icon: <FileText className="w-4 h-4" />,
+        badge: memberScholarships.length + memberWelfareRequests.length,
+      },
+      mentorship: {
+        id: "mentorship",
+        label: "Mentorship, Events & Receipts",
+        icon: <CalendarCheck className="w-4 h-4" />,
+        badge: memberMentorships.length + memberEventPasses.length + memberDonations.length,
+      },
+      notifications: {
+        id: "notifications",
+        label: "Notifications & Support Desk",
+        icon: <Bell className="w-4 h-4" />,
+        badge: unreadNotificationsCount + memberComplaints.length,
+      },
+    };
+
+    if (panelMode === "student") {
+      return [allTabs.applications, allTabs.mentorship, allTabs.overview, allTabs.notifications];
+    }
+
+    return [allTabs.overview, allTabs.applications, allTabs.mentorship, allTabs.notifications];
+  }, [
+    panelMode,
+    memberScholarships.length,
+    memberWelfareRequests.length,
+    memberMentorships.length,
+    memberEventPasses.length,
+    memberDonations.length,
+    unreadNotificationsCount,
+    memberComplaints.length,
+  ]);
+
   const handlePanelSwitch = (mode: PanelMode) => {
     setPanelMode(mode);
     if (mode === "student") {
@@ -375,187 +412,202 @@ export default function MemberPortalPage() {
     }
   };
 
-  const handleAccountLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const id = loginIdentifier.trim();
-    if (!id) {
-      notify("Enter your Name, Mobile, Email, or Member ID.");
-      return;
-    }
-    const res = await loginMember(id, {
-      password: loginPassword.trim() || undefined,
-      otp: showClaimOtp ? loginClaimOtp.trim() : undefined,
-      newPassword: showClaimOtp && loginPassword.trim().length >= 6 ? loginPassword.trim() : undefined,
-    });
+  const handleGoogleSignIn = async () => {
+    setAuthError(null);
+    setAuthNotice(null);
+    setGoogleBusy(true);
+    const res = await loginWithGoogle("member");
+    setGoogleBusy(false);
+
     if (!res.ok) {
-      if (res.error?.toLowerCase().includes("not set a password")) {
-        setShowClaimOtp(true);
-      }
-      notify(res.error || "Sign-in failed.");
+      setAuthError(res.error || "Google (Gmail) sign-in failed.");
       return;
     }
-    notify("Signed in to your Member & Student Portal.");
+
+    if (res.member?.category === "Student Member") {
+      setPanelMode("student");
+    } else {
+      setPanelMode("alumni");
+    }
+    setActiveTab("overview");
+    notify("Signed in securely with Google (Gmail).");
+  };
+
+  const handleSignInSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthNotice(null);
+
+    const identifier = loginIdentifier.trim();
+    const password = loginPassword;
+    if (!identifier) {
+      setAuthError("Please enter your Email address or Member ID.");
+      return;
+    }
+    if (!password) {
+      setAuthError("Please enter your account password.");
+      return;
+    }
+
+    setLoginBusy(true);
+    const res = await loginMember(identifier, { password });
+    setLoginBusy(false);
+
+    if (!res.ok) {
+      setAuthError(res.error || "Invalid credentials. Please verify your email / Member ID and password.");
+      return;
+    }
+
     setLoginIdentifier("");
     setLoginPassword("");
-    setLoginClaimOtp("");
-    setShowClaimOtp(false);
+    setShowForgotPassword(false);
     setActiveTab("overview");
+    notify("Signed in to your Member & Student Portal.");
   };
 
-  type DemoMemberPreset =
-    | "student_2022"
-    | "student_2025"
-    | "alumni_mentor"
-    | "final_year_founder"
-    | "life_member";
-
-  const handleDemoMemberLogin = async (preset: DemoMemberPreset) => {
-    setDemoLoginBusy(preset);
-    try {
-      const loginExistingOrClaim = async (id: string) => {
-        let res = await loginMember(id, { otp: "2026" });
-        if (!res.ok) {
-          res = await loginMember(id, { password: "Showcase@2026" });
-        }
-        return res;
-      };
-
-      if (preset === "student_2022") {
-        const targetId =
-          db.members.find((m) => m.id === "SGM-2022-0449")?.id ??
-          db.members.find((m) => m.category === "Student Member")?.id ??
-          "SGM-2022-0449";
-        const res = await loginExistingOrClaim(targetId);
-        if (!res.ok) {
-          setLoginIdentifier(targetId);
-          notify(res.error || `Enter password for ${targetId} above.`);
-          return;
-        }
-        setActiveMemberId(targetId);
-        setPanelMode("student");
-        setActiveTab("applications");
-        notify("Showcase Login: Student Member (Batch 2022 · Priyanka Meena) with Matched Scholarships.");
-        return;
-      }
-
-      if (preset === "student_2025") {
-        const batch2025 = db.members.find((m) => m.batchYear === "2025");
-        const targetId = batch2025?.id ?? "SGM-2022-0449";
-        const res = await loginExistingOrClaim(targetId);
-        if (!res.ok) {
-          setLoginIdentifier(targetId);
-          notify(res.error || `Enter password for ${targetId} above.`);
-          return;
-        }
-        setActiveMemberId(targetId);
-        setPanelMode("student");
-        setActiveTab("overview");
-        notify(`Showcase Login: Student Member (${batch2025?.fullName || targetId} · Batch 2025).`);
-        return;
-      }
-
-      if (preset === "alumni_mentor") {
-        const targetId = db.mentors[0]?.memberId || "SGM-1998-0001";
-        const res = await loginExistingOrClaim(targetId);
-        if (!res.ok) {
-          setLoginIdentifier(targetId);
-          notify(res.error || `Enter password for ${targetId} above.`);
-          return;
-        }
-        const mentorMember = db.members.find((m) => m.id === targetId);
-        setActiveMemberId(targetId);
-        setPanelMode("alumni");
-        setActiveTab("overview");
-        notify(`Showcase Login: Verified Alumni Mentor (${mentorMember?.fullName || targetId}).`);
-        return;
-      }
-
-      const isFounder = preset === "final_year_founder";
-      const demoEmail = isFounder
-        ? "founder.demo2026@ecameena.org"
-        : "lifemember.demo2026@ecameena.org";
-      const demoPhone = isFounder ? "+91 98290 20261" : "+91 98290 20262";
-
-      let res = await loginMember(demoEmail, { password: "Showcase@2026" });
-      if (!res.ok) {
-        const signupRes = await signupMember(
-          isFounder
-            ? {
-                fullName: "Aarav Meena",
-                email: demoEmail,
-                phone: demoPhone,
-                password: "Showcase@2026",
-                department: "CSE",
-                admissionYear: "2022",
-                passingYear: "2026",
-                degree: "B.Tech",
-                category: "Student Member",
-                city: "Ajmer",
-                state: "Rajasthan",
-                occupation: "Final-Year Startup Founder",
-                organization: "CampusGrid Innovation Lab",
-                designation: "Final-Year Founder & Product Lead",
-                academicPercentage: 86.5,
-                familyIncomeInr: 240000,
-              }
-            : {
-                fullName: "Er. Vikram Singh Meena",
-                email: demoEmail,
-                phone: demoPhone,
-                password: "Showcase@2026",
-                department: "ECE",
-                admissionYear: "2008",
-                passingYear: "2012",
-                degree: "B.Tech",
-                category: "Life Member",
-                city: "Jaipur",
-                state: "Rajasthan",
-                occupation: "Senior Engineering Manager",
-                organization: "Public Sector & Tech Advisory",
-                designation: "Principal Engineer · Life Member",
-              }
-        );
-        if (!signupRes.ok) {
-          res = await loginMember(demoEmail, { password: "Showcase@2026" });
-          if (!res.ok) {
-            notify(signupRes.error || res.error || "Showcase login could not complete.");
-            return;
-          }
-        } else if (signupRes.member) {
-          setActiveMemberId(signupRes.member.id);
-        }
-      }
-
-      if (isFounder) {
-        setPanelMode("student");
-        setActiveTab("applications");
-        notify("Showcase Login: Final-Year Startup Founder (Batch 2026 · Eligible Scholarships Loaded).");
-      } else {
-        setPanelMode("alumni");
-        setActiveTab("overview");
-        notify("Showcase Login: Life Member & Alumni Mentor Dashboard.");
-      }
-    } finally {
-      setDemoLoginBusy(null);
+  const handleForgotPasswordOpen = () => {
+    setAuthError(null);
+    setAuthNotice(null);
+    if (!resetEmail && loginIdentifier.includes("@")) {
+      setResetEmail(loginIdentifier.trim());
     }
+    setShowForgotPassword((prev) => !prev);
   };
 
-  const needsEditAuth =
-    !session || (session.kind === "member" && session.memberId !== activeMember?.id);
+  const handlePasswordResetSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthNotice(null);
+
+    const email = resetEmail.trim();
+    if (!email || !email.includes("@")) {
+      setAuthError("Enter a valid registered email address to receive a password reset link.");
+      return;
+    }
+
+    setResetBusy(true);
+    const res = await sendPasswordReset(email);
+    setResetBusy(false);
+
+    if (!res.ok) {
+      setAuthError(res.error || "Unable to send password reset email.");
+      return;
+    }
+
+    setAuthNotice(`Password reset email sent to ${email}. Check your inbox and spam folder.`);
+    setShowForgotPassword(false);
+    notify("Password reset email dispatched.");
+  };
+
+  const handleSignUpSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthNotice(null);
+
+    const fullName = signupForm.fullName.trim();
+    const email = signupForm.email.trim();
+    const phone = signupForm.phone.trim();
+    const password = signupForm.password;
+    const confirmPassword = signupForm.confirmPassword;
+
+    if (fullName.length < 2) {
+      setAuthError("Full Name must be at least 2 characters.");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setAuthError("Please enter a valid email address.");
+      return;
+    }
+    if (phone.length < 8) {
+      setAuthError("Please enter a valid Mobile Number (at least 8 digits).");
+      return;
+    }
+    if (password.length < 6) {
+      setAuthError("Password must be at least 6 characters long.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setAuthError("Password and Confirm Password do not match.");
+      return;
+    }
+    if (!signupForm.occupation.trim() || !signupForm.organization.trim()) {
+      setAuthError("Please enter your Occupation and Organization / Institution.");
+      return;
+    }
+    if (!signupForm.city.trim() || !signupForm.state.trim()) {
+      setAuthError("Please enter your City and State.");
+      return;
+    }
+
+    setSignupBusy(true);
+    const res = await signupMember({
+      fullName,
+      email,
+      phone,
+      password,
+      category: signupForm.category,
+      department: signupForm.department,
+      admissionYear: signupForm.admissionYear.trim() || "2022",
+      passingYear: signupForm.passingYear.trim() || "2026",
+      degree: signupForm.degree,
+      occupation: signupForm.occupation.trim(),
+      organization: signupForm.organization.trim(),
+      designation:
+        signupForm.category === "Student Member"
+          ? "Student Member"
+          : signupForm.occupation.trim() || signupForm.category,
+      city: signupForm.city.trim(),
+      state: signupForm.state.trim(),
+    });
+    setSignupBusy(false);
+
+    if (!res.ok) {
+      setAuthError(res.error || "Unable to create account. Please check your details.");
+      return;
+    }
+
+    if (res.member?.category === "Student Member") {
+      setPanelMode("student");
+    } else {
+      setPanelMode("alumni");
+    }
+    setActiveTab("overview");
+    notify(`Account created (${res.member?.id ?? "ECAM"}). Signed in to Member Portal.`);
+  };
+
+  const handleSaveNewPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordSaveError(null);
+    setPasswordSaveSuccess(null);
+
+    if (newPasswordInput.length < 6) {
+      setPasswordSaveError("Password must be at least 6 characters.");
+      return;
+    }
+    if (newPasswordInput !== confirmNewPasswordInput) {
+      setPasswordSaveError("New password and confirmation do not match.");
+      return;
+    }
+
+    setPasswordSaveBusy(true);
+    const res = await setMemberPassword(newPasswordInput);
+    setPasswordSaveBusy(false);
+
+    if (!res.ok) {
+      setPasswordSaveError(res.error || "Could not update password.");
+      return;
+    }
+
+    setNewPasswordInput("");
+    setConfirmNewPasswordInput("");
+    setPasswordSaveSuccess("Password updated and saved securely for Email / Member ID sign-in.");
+    notify("Account password saved securely.");
+  };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeMember) return;
     setIsSavingProfile(true);
-
-    if (needsEditAuth) {
-      const authRes = await loginMember(activeMember.id, inlineEditOtp.trim() || "2026");
-      if (!authRes.ok) {
-        setIsSavingProfile(false);
-        notify(authRes.error || "Please enter valid OTP (2026) to verify ownership.");
-        return;
-      }
-    }
 
     const skills = editForm.skillsText
       .split(",")
@@ -623,122 +675,6 @@ export default function MemberPortalPage() {
     notify(`Downloaded ${filename}`);
   };
 
-  const handleVerifyRegMobileOtp = () => {
-    if (regForm.phone.trim().length < 8) {
-      notify("Enter a valid mobile number (at least 8 characters) before verifying OTP.");
-      return;
-    }
-    setRegForm((prev) => ({ ...prev, mobileVerified: true }));
-    notify("Mobile verified.");
-  };
-
-  const handleRegisterSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setRegError(null);
-    if (!regForm.phone.trim() && !regForm.email.trim()) {
-      setRegError("Please enter at least a mobile number or an email address.");
-      return;
-    }
-    setIsSubmittingReg(true);
-
-    const skills = regForm.skillsText
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-
-    const passingYear = regForm.passingYear.trim() || regForm.admissionYear.trim() || "2026";
-    const admissionYear = regForm.admissionYear.trim() || "2022";
-
-    const payload: Record<string, unknown> = {
-      fullName: regForm.fullName.trim(),
-      gender: regForm.gender,
-      dateOfBirth: regForm.dateOfBirth || undefined,
-      phone: regForm.phone.trim(),
-      mobileVerified: regForm.mobileVerified,
-      email: regForm.email.trim(),
-      emailVerified: regForm.emailVerified,
-      password: regForm.password.trim().length >= 6 ? regForm.password.trim() : undefined,
-      college: regForm.college.trim() || "GT ECA Meena Educational & Welfare Association",
-      department: regForm.department,
-      admissionYear,
-      passingYear,
-      batchYear: passingYear,
-      degree: regForm.degree,
-      qualification: `${regForm.degree} (${regForm.department})`,
-      academicPercentage: regForm.academicPercentage.trim() ? Number(regForm.academicPercentage) : undefined,
-      familyIncomeInr: regForm.familyIncomeInr.trim() ? Number(regForm.familyIncomeInr) : undefined,
-      occupation: regForm.occupation.trim() || "Member",
-      organization: regForm.organization.trim() || "GT ECA Meena Association",
-      designation: regForm.designation.trim() || "Member",
-      professionGroup: regForm.professionGroup,
-      category: regForm.category,
-      address: regForm.address.trim() || undefined,
-      city: regForm.city.trim() || "Ajmer",
-      state: regForm.state.trim() || "Rajasthan",
-      linkedinUrl: regForm.linkedinUrl.trim() || undefined,
-      skills,
-      bio: regForm.bio.trim(),
-      isMentor: regForm.isMentor,
-      isBloodDonor: regForm.isBloodDonor,
-      privacyPublicDirectory: regForm.privacyPublicDirectory,
-    };
-    if (regForm.isBloodDonor && regForm.bloodGroup) {
-      payload.bloodGroup = regForm.bloodGroup;
-    }
-
-    const res = await mutatePlatform("register_member", payload);
-    setIsSubmittingReg(false);
-
-    if (!res.ok) {
-      setRegError(res.error || "Unable to complete registration. Please check all required fields.");
-      return;
-    }
-
-    if (res.data?.member) {
-      const created = res.data.member as Member;
-      setActiveMemberId(created.id);
-      if (created.category === "Student Member") {
-        setPanelMode("student");
-      } else {
-        setPanelMode("alumni");
-      }
-      notify(`Registration submitted! Assigned ID ${created.id} (Status: ${created.status}).`);
-      setActiveTab("overview");
-      setRegForm({
-        fullName: "",
-        gender: "Male",
-        dateOfBirth: "",
-        phone: "",
-        mobileVerified: false,
-        email: "",
-        emailVerified: false,
-        password: "",
-        college: "GT ECA Meena Educational & Welfare Association",
-        department: "CSE",
-        admissionYear: "2022",
-        passingYear: "2026",
-        degree: "B.Tech",
-        academicPercentage: "",
-        familyIncomeInr: "",
-        occupation: "",
-        organization: "",
-        designation: "",
-        professionGroup: "Engineer",
-        category: "Alumni Member",
-        address: "",
-        city: "",
-        state: "Rajasthan",
-        linkedinUrl: "",
-        skillsText: "",
-        bio: "",
-        isMentor: false,
-        isBloodDonor: false,
-        bloodGroup: "O+",
-        privacyPublicDirectory: true,
-      });
-    }
-  };
-
   const handleMarkNotificationRead = async (id: string) => {
     const res = await mutatePlatform("mark_notification_read", { id });
     if (res.ok) {
@@ -775,74 +711,619 @@ export default function MemberPortalPage() {
     });
   };
 
-  const tabs: { id: MemberTab; label: string; icon: React.ReactNode; badge?: number }[] = useMemo(() => {
-    const allTabs: Record<MemberTab, { id: MemberTab; label: string; icon: React.ReactNode; badge?: number }> = {
-      overview: {
-        id: "overview",
-        label: panelMode === "student" ? "Student ID & Profile" : "Overview, Digital ID & Profile",
-        icon: <QrCode className="w-4 h-4" />,
-      },
-      applications: {
-        id: "applications",
-        label: "Scholarships & Welfare Tracker",
-        icon: <FileText className="w-4 h-4" />,
-        badge: memberScholarships.length + memberWelfareRequests.length,
-      },
-      mentorship: {
-        id: "mentorship",
-        label: "Mentorship, Events & Receipts",
-        icon: <CalendarCheck className="w-4 h-4" />,
-        badge: memberMentorships.length + memberEventPasses.length + memberDonations.length,
-      },
-      notifications: {
-        id: "notifications",
-        label: "Notifications & Support Desk",
-        icon: <Bell className="w-4 h-4" />,
-        badge: unreadNotificationsCount + memberComplaints.length,
-      },
-      register: {
-        id: "register",
-        label: "Register as Alumni / Member",
-        icon: <UserPlus className="w-4 h-4" />,
-      },
-    };
+  // 1. Loading Session State
+  if (!sessionLoaded) {
+    return (
+      <div className="bg-ivory-soft text-navy min-h-screen flex items-center justify-center px-4 py-16">
+        <div className="card-ivory-elevated rounded-2xl p-8 max-w-md w-full text-center space-y-4">
+          <div className="flex justify-center">
+            <EcaLogo size={56} />
+          </div>
+          <h1 className="font-editorial text-2xl font-bold text-navy">Verifying Member Session</h1>
+          <p className="text-sm text-navy/75">
+            Connecting to the GT ECA Meena Association secure authentication gateway...
+          </p>
+        </div>
+      </div>
+    );
+  }
 
-    if (panelMode === "student") {
-      return [
-        allTabs.applications,
-        allTabs.mentorship,
-        allTabs.overview,
-        allTabs.notifications,
-        allTabs.register,
-      ];
-    }
+  // 2. Unauthenticated Auth Gateway (sessionLoaded && session?.kind !== "member")
+  if (session?.kind !== "member") {
+    return (
+      <div className="bg-ivory-soft text-navy min-h-screen">
+        {/* Institutional Header Strip */}
+        <section className="bg-navy text-ivory py-8 border-b-4 border-gold">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.16em] text-gold">
+                <Lock className="w-3.5 h-3.5" />
+                Verified Institutional Access
+              </span>
+              <h1 className="font-editorial text-2xl sm:text-3xl font-bold mt-1">
+                Alumni, Member &amp; Student Portal
+              </h1>
+            </div>
+            <Link
+              href="/verify/SGM-1998-0001"
+              className="btn-outline-ivory px-4 py-2 rounded-lg text-xs inline-flex items-center gap-2 self-start sm:self-auto"
+            >
+              <ShieldCheck className="w-4 h-4 text-gold" />
+              Public QR Verification
+            </Link>
+          </div>
+        </section>
 
-    return [
-      allTabs.overview,
-      allTabs.applications,
-      allTabs.mentorship,
-      allTabs.notifications,
-      allTabs.register,
-    ];
-  }, [
-    panelMode,
-    memberScholarships.length,
-    memberWelfareRequests.length,
-    memberMentorships.length,
-    memberEventPasses.length,
-    memberDonations.length,
-    unreadNotificationsCount,
-    memberComplaints.length,
-  ]);
+        {/* Centered 2-Column Institutional Auth Gateway */}
+        <section className="max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-14">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            {/* Left Column: GECA Logo, Portal Purpose & Verified Security Highlights */}
+            <div className="lg:col-span-5 card-navy rounded-2xl p-6 sm:p-8 space-y-6">
+              <div className="flex items-center gap-4 pb-5 border-b border-ivory/15">
+                <EcaLogo size={56} />
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-gold">
+                    GECA · ECA Meena Association
+                  </p>
+                  <h2 className="font-editorial text-xl font-bold text-ivory leading-snug mt-0.5">
+                    Centralized Member &amp; Student Gateway
+                  </h2>
+                </div>
+              </div>
 
-  const studentDemoMember = useMemo(
-    () => db.members.find((m) => m.category === "Student Member"),
-    [db.members]
-  );
+              <p className="text-sm text-ivory/85 leading-relaxed">
+                Sign in with your verified Google (Gmail) account or registered Association credentials to access your
+                Smart Digital ID Card, Printable Certificate, Scholarship &amp; Welfare Tracker, Mentorship Bookings,
+                Event QR Passes, and Helpdesk.
+              </p>
 
+              <div className="space-y-4 pt-1">
+                <div className="flex items-start gap-3 bg-navy-deep/70 border border-gold/30 rounded-xl p-4">
+                  <Mail className="w-5 h-5 text-gold shrink-0 mt-0.5" />
+                  <div>
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-gold">Google Gmail OAuth</h3>
+                    <p className="text-xs text-ivory/80 mt-1 leading-relaxed">
+                      Instant single sign-on with your Gmail identity. New Google accounts are provisioned cleanly for
+                      committee review.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-3 bg-navy-deep/70 border border-gold/30 rounded-xl p-4">
+                  <KeyRound className="w-5 h-5 text-gold shrink-0 mt-0.5" />
+                  <div>
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-gold">
+                      Encrypted Password Sign-Up
+                    </h3>
+                    <p className="text-xs text-ivory/80 mt-1 leading-relaxed">
+                      Create an account with scrypt-encrypted password storage, Firebase Auth integration, and self-service
+                      email password reset.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-3 bg-navy-deep/70 border border-gold/30 rounded-xl p-4">
+                  <QrCode className="w-5 h-5 text-gold shrink-0 mt-0.5" />
+                  <div>
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-gold">Status-Gated QR ID</h3>
+                    <p className="text-xs text-ivory/80 mt-1 leading-relaxed">
+                      Smart Digital Member ID Cards and verifiable Certificates unlock automatically once your profile is
+                      marked Approved.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {session?.kind === "admin" && (
+                <div className="rounded-xl bg-navy-deep border border-gold/50 p-3.5 text-xs text-ivory/85">
+                  <strong className="text-gold">Admin Session Active:</strong> Signed in to Admin CRM as{" "}
+                  <span className="font-semibold text-ivory">{session.role}</span>. Sign in below with a personal
+                  member account to view Member Portal records.
+                </div>
+              )}
+            </div>
+
+            {/* Right Column: Clean 2-Tab Auth Card */}
+            <div className="lg:col-span-7 card-ivory-elevated rounded-2xl p-6 sm:p-8 space-y-6">
+              {/* Continue with Google (Gmail) */}
+              <div className="space-y-3">
+                <button
+                  type="button"
+                  disabled={googleBusy}
+                  onClick={() => void handleGoogleSignIn()}
+                  className="w-full py-3 px-4 rounded-xl bg-navy text-ivory border border-gold/70 hover:bg-navy-deep transition-colors font-semibold text-sm flex items-center justify-center gap-3 cursor-pointer disabled:opacity-60"
+                >
+                  <span className="w-6 h-6 rounded-full bg-ivory text-navy font-bold text-xs flex items-center justify-center border border-gold shrink-0">
+                    G
+                  </span>
+                  <span>{googleBusy ? "Connecting to Google (Gmail)..." : "Continue with Google (Gmail)"}</span>
+                </button>
+
+                {!firebaseReady && (
+                  <div className="rounded-xl bg-ivory border border-gold/60 p-3.5 text-xs text-navy space-y-1">
+                    <p className="font-bold text-gold-deep flex items-center gap-1.5">
+                      <AlertCircle className="w-4 h-4 shrink-0" />
+                      Firebase Google OAuth Setup Note
+                    </p>
+                    <p className="text-navy/80 leading-relaxed">
+                      Add <code className="font-mono bg-ivory-soft px-1 rounded">NEXT_PUBLIC_FIREBASE_API_KEY</code>,{" "}
+                      <code className="font-mono bg-ivory-soft px-1 rounded">NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN</code>,{" "}
+                      <code className="font-mono bg-ivory-soft px-1 rounded">NEXT_PUBLIC_FIREBASE_PROJECT_ID</code>, and{" "}
+                      <code className="font-mono bg-ivory-soft px-1 rounded">NEXT_PUBLIC_FIREBASE_APP_ID</code> in{" "}
+                      <code className="font-mono bg-ivory-soft px-1 rounded">.env.local</code> to enable Google Gmail
+                      OAuth &amp; Firebase password resets. Email/Password Sign-In &amp; Sign-Up work immediately below.
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              <div className="relative flex items-center py-1">
+                <div className="flex-grow border-t border-navy/15" />
+                <span className="shrink mx-3 text-[11px] font-bold uppercase tracking-wider text-navy/55">
+                  Or use Email / Member ID
+                </span>
+                <div className="flex-grow border-t border-navy/15" />
+              </div>
+
+              {/* 2-Tab Auth Switcher */}
+              <div
+                className="grid grid-cols-2 rounded-xl bg-ivory-soft p-1 border border-navy/15"
+                role="tablist"
+                aria-label="Member authentication mode"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={authTab === "signin"}
+                  onClick={() => {
+                    setAuthTab("signin");
+                    setAuthError(null);
+                    setAuthNotice(null);
+                  }}
+                  className={`py-2.5 px-4 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+                    authTab === "signin" ? "bg-navy text-gold shadow-sm" : "text-navy/75 hover:text-navy"
+                  }`}
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={authTab === "signup"}
+                  onClick={() => {
+                    setAuthTab("signup");
+                    setAuthError(null);
+                    setAuthNotice(null);
+                  }}
+                  className={`py-2.5 px-4 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+                    authTab === "signup" ? "bg-navy text-gold shadow-sm" : "text-navy/75 hover:text-navy"
+                  }`}
+                >
+                  Create Account / Sign Up
+                </button>
+              </div>
+
+              {/* Inline Error & Notice Banners */}
+              {authError && (
+                <div
+                  role="alert"
+                  className="bg-navy text-ivory border-2 border-gold rounded-xl p-4 flex items-start gap-3 text-xs sm:text-sm"
+                >
+                  <AlertCircle className="w-5 h-5 text-gold shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-bold text-gold">Authentication Notice</p>
+                    <p className="text-ivory/90 mt-0.5">{authError}</p>
+                  </div>
+                </div>
+              )}
+
+              {authNotice && (
+                <div className="bg-ivory border-2 border-gold rounded-xl p-4 flex items-start gap-3 text-xs sm:text-sm text-navy">
+                  <CheckCircle2 className="w-5 h-5 text-gold-deep shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-bold text-navy">Success</p>
+                    <p className="text-navy/85 mt-0.5">{authNotice}</p>
+                  </div>
+                </div>
+              )}
+
+              {/* TAB A: SIGN IN */}
+              {authTab === "signin" && (
+                <div className="space-y-5">
+                  <form onSubmit={handleSignInSubmit} className="space-y-4">
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
+                        Email or Member ID *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={loginIdentifier}
+                        onChange={(e) => setLoginIdentifier(e.target.value)}
+                        placeholder="e.g., name@gmail.com or SGM-2022-0449"
+                        className="w-full bg-ivory border border-navy/25 rounded-lg px-3.5 py-2.5 text-sm text-navy placeholder:text-navy/45 focus:outline-none focus:border-gold"
+                      />
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <label className="block text-xs font-bold uppercase tracking-wider text-navy/75">
+                          Password *
+                        </label>
+                        <button
+                          type="button"
+                          onClick={handleForgotPasswordOpen}
+                          className="text-xs font-semibold text-gold-deep hover:text-navy underline underline-offset-4 cursor-pointer"
+                        >
+                          Forgot password?
+                        </button>
+                      </div>
+                      <div className="relative">
+                        <input
+                          type={showLoginPassword ? "text" : "password"}
+                          required
+                          value={loginPassword}
+                          onChange={(e) => setLoginPassword(e.target.value)}
+                          placeholder="Enter your account password"
+                          className="w-full bg-ivory border border-navy/25 rounded-lg pl-3.5 pr-10 py-2.5 text-sm text-navy placeholder:text-navy/45 focus:outline-none focus:border-gold"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowLoginPassword((prev) => !prev)}
+                          aria-label={showLoginPassword ? "Hide password" : "Show password"}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-navy/65 hover:text-navy cursor-pointer"
+                        >
+                          {showLoginPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={loginBusy}
+                      className="w-full btn-gold py-3 px-5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                    >
+                      <Lock className="w-4 h-4" />
+                      {loginBusy ? "Signing In..." : "Sign In to Member Portal"}
+                    </button>
+                  </form>
+
+                  {/* Inline Forgot Password Reset Box */}
+                  {showForgotPassword && (
+                    <form
+                      onSubmit={handlePasswordResetSubmit}
+                      className="rounded-xl bg-ivory border border-gold p-4 space-y-3"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-bold uppercase tracking-wider text-navy">
+                          Reset Password via Email
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setShowForgotPassword(false)}
+                          className="text-xs font-semibold text-navy/65 hover:text-navy cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                      <p className="text-xs text-navy/75">
+                        Enter your registered email address to receive a Firebase password reset link.
+                      </p>
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          type="email"
+                          required
+                          value={resetEmail}
+                          onChange={(e) => setResetEmail(e.target.value)}
+                          placeholder="registered.email@gmail.com"
+                          className="flex-1 bg-ivory-soft border border-navy/25 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                        />
+                        <button
+                          type="submit"
+                          disabled={resetBusy}
+                          className="btn-navy px-4 py-2 rounded-lg text-xs font-bold shrink-0 cursor-pointer disabled:opacity-60"
+                        >
+                          {resetBusy ? "Sending..." : "Send Reset Link"}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </div>
+              )}
+
+              {/* TAB B: CREATE ACCOUNT / SIGN UP */}
+              {authTab === "signup" && (
+                <form onSubmit={handleSignUpSubmit} className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1">
+                        Full Name *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        minLength={2}
+                        value={signupForm.fullName}
+                        onChange={(e) => setSignupForm({ ...signupForm, fullName: e.target.value })}
+                        placeholder="e.g., Er. Kavita Meena"
+                        className="w-full bg-ivory border border-navy/25 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1">
+                        Email Address *
+                      </label>
+                      <input
+                        type="email"
+                        required
+                        value={signupForm.email}
+                        onChange={(e) => setSignupForm({ ...signupForm, email: e.target.value })}
+                        placeholder="name@gmail.com"
+                        className="w-full bg-ivory border border-navy/25 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1">
+                        Mobile Number *
+                      </label>
+                      <input
+                        type="tel"
+                        required
+                        minLength={8}
+                        value={signupForm.phone}
+                        onChange={(e) => setSignupForm({ ...signupForm, phone: e.target.value })}
+                        placeholder="+91 98290 00000"
+                        className="w-full bg-ivory border border-navy/25 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1">
+                        Membership Category *
+                      </label>
+                      <select
+                        value={signupForm.category}
+                        onChange={(e) =>
+                          setSignupForm({ ...signupForm, category: e.target.value as MembershipCategory })
+                        }
+                        className="w-full bg-ivory border border-navy/25 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                      >
+                        {MEMBERSHIP_CATEGORIES.map((cat) => (
+                          <option key={cat} value={cat}>
+                            {cat}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Password & Confirm Password */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1">
+                        Password (min 6 chars) *
+                      </label>
+                      <div className="relative">
+                        <input
+                          type={showSignupPassword ? "text" : "password"}
+                          required
+                          minLength={6}
+                          value={signupForm.password}
+                          onChange={(e) => setSignupForm({ ...signupForm, password: e.target.value })}
+                          placeholder="Create a strong password"
+                          className="w-full bg-ivory border border-navy/25 rounded-lg pl-3 pr-10 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowSignupPassword((prev) => !prev)}
+                          aria-label={showSignupPassword ? "Hide password" : "Show password"}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-navy/65 hover:text-navy cursor-pointer"
+                        >
+                          {showSignupPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1">
+                        Confirm Password *
+                      </label>
+                      <div className="relative">
+                        <input
+                          type={showSignupConfirmPassword ? "text" : "password"}
+                          required
+                          minLength={6}
+                          value={signupForm.confirmPassword}
+                          onChange={(e) => setSignupForm({ ...signupForm, confirmPassword: e.target.value })}
+                          placeholder="Re-enter password"
+                          className="w-full bg-ivory border border-navy/25 rounded-lg pl-3 pr-10 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowSignupConfirmPassword((prev) => !prev)}
+                          aria-label={showSignupConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-navy/65 hover:text-navy cursor-pointer"
+                        >
+                          {showSignupConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Academic Credentials */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1">
+                        Department *
+                      </label>
+                      <select
+                        value={signupForm.department}
+                        onChange={(e) => setSignupForm({ ...signupForm, department: e.target.value })}
+                        className="w-full bg-ivory border border-navy/25 rounded-lg px-2.5 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                      >
+                        {DEPARTMENTS.map((dept) => (
+                          <option key={dept} value={dept}>
+                            {dept}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1">
+                        Degree *
+                      </label>
+                      <select
+                        value={signupForm.degree}
+                        onChange={(e) => setSignupForm({ ...signupForm, degree: e.target.value })}
+                        className="w-full bg-ivory border border-navy/25 rounded-lg px-2.5 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                      >
+                        {DEGREES.map((deg) => (
+                          <option key={deg} value={deg}>
+                            {deg}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1">
+                        Admission Year *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={signupForm.admissionYear}
+                        onChange={(e) => setSignupForm({ ...signupForm, admissionYear: e.target.value })}
+                        placeholder="2022"
+                        className="w-full bg-ivory border border-navy/25 rounded-lg px-2.5 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1">
+                        Passing Year *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={signupForm.passingYear}
+                        onChange={(e) => setSignupForm({ ...signupForm, passingYear: e.target.value })}
+                        placeholder="2026"
+                        className="w-full bg-ivory border border-navy/25 rounded-lg px-2.5 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Occupation, Organization & Location */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1">
+                        Occupation *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={signupForm.occupation}
+                        onChange={(e) => setSignupForm({ ...signupForm, occupation: e.target.value })}
+                        placeholder="e.g., Software Engineer / Student"
+                        className="w-full bg-ivory border border-navy/25 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1">
+                        Organization *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={signupForm.organization}
+                        onChange={(e) => setSignupForm({ ...signupForm, organization: e.target.value })}
+                        placeholder="e.g., Engineering College Ajmer"
+                        className="w-full bg-ivory border border-navy/25 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1">
+                        City *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={signupForm.city}
+                        onChange={(e) => setSignupForm({ ...signupForm, city: e.target.value })}
+                        placeholder="e.g., Ajmer"
+                        className="w-full bg-ivory border border-navy/25 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1">
+                        State *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={signupForm.state}
+                        onChange={(e) => setSignupForm({ ...signupForm, state: e.target.value })}
+                        placeholder="e.g., Rajasthan"
+                        className="w-full bg-ivory border border-navy/25 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={signupBusy}
+                    className="w-full btn-gold py-3 px-5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                  >
+                    <UserPlus className="w-4 h-4" />
+                    {signupBusy ? "Creating Account..." : "Create Account & Sign Up"}
+                  </button>
+                </form>
+              )}
+            </div>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
+  // 3. Authenticated Member Missing Record Fallback
+  if (!activeMember) {
+    return (
+      <div className="bg-ivory-soft text-navy min-h-screen flex items-center justify-center px-4 py-16">
+        <div className="card-ivory-elevated rounded-2xl p-8 max-w-md w-full text-center space-y-4">
+          <div className="flex justify-center">
+            <EcaLogo size={52} />
+          </div>
+          {!isLoaded ? (
+            <>
+              <h1 className="font-editorial text-2xl font-bold text-navy">Loading Member Profile</h1>
+              <p className="text-sm text-navy/75">
+                Syncing record <strong className="font-mono">{session.memberId}</strong> from the Association CRM...
+              </p>
+            </>
+          ) : (
+            <>
+              <h1 className="font-editorial text-2xl font-bold text-navy">Member Record Unavailable</h1>
+              <p className="text-sm text-navy/75">
+                Your session (<span className="font-mono font-semibold">{session.memberId}</span>) could not be matched
+                to an active CRM record. Sign out and sign in again to refresh your account.
+              </p>
+              <button
+                type="button"
+                onClick={() => void logout()}
+                className="btn-navy px-5 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
+              >
+                <LogOut className="w-4 h-4 text-gold" />
+                Sign Out
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // 4. Authenticated Member & Student Dashboard
   return (
     <div className="bg-ivory text-navy min-h-screen">
-      {/* Header Banner with Panel Mode Switcher */}
+      {/* Header Banner with Panel Mode Switcher & Sign Out */}
       <section className="no-print bg-navy text-ivory py-10 border-b-4 border-gold">
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
@@ -868,11 +1349,11 @@ export default function MemberPortalPage() {
               <p className="text-ivory/80 max-w-2xl mt-2 text-sm sm:text-base leading-relaxed">
                 {panelMode === "student"
                   ? "Track live scholarship verification pipelines, confidential welfare aid requests, 1-on-1 alumni mentorship bookings, QR event passes, and your Student ID."
-                  : "Access your status-gated Smart Digital ID Card, printable Association Certificate, self-service profile meter, CRM registration, and support desk."}
+                  : "Access your status-gated Smart Digital ID Card, printable Association Certificate, self-service profile meter, security settings, and support desk."}
               </p>
             </div>
 
-            {/* Panel Mode Switcher */}
+            {/* Panel Mode Switcher & Session Actions */}
             <div className="flex flex-col items-start lg:items-end gap-3 shrink-0">
               <div
                 className="inline-flex rounded-xl bg-navy-deep p-1 border border-gold/40"
@@ -883,9 +1364,7 @@ export default function MemberPortalPage() {
                   type="button"
                   onClick={() => handlePanelSwitch("alumni")}
                   className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                    panelMode === "alumni"
-                      ? "bg-gold text-navy"
-                      : "text-ivory/80 hover:text-ivory"
+                    panelMode === "alumni" ? "bg-gold text-navy" : "text-ivory/80 hover:text-ivory"
                   }`}
                 >
                   <Briefcase className="w-3.5 h-3.5" />
@@ -895,9 +1374,7 @@ export default function MemberPortalPage() {
                   type="button"
                   onClick={() => handlePanelSwitch("student")}
                   className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                    panelMode === "student"
-                      ? "bg-gold text-navy"
-                      : "text-ivory/80 hover:text-ivory"
+                    panelMode === "student" ? "bg-gold text-navy" : "text-ivory/80 hover:text-ivory"
                   }`}
                 >
                   <GraduationCap className="w-3.5 h-3.5" />
@@ -906,15 +1383,10 @@ export default function MemberPortalPage() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("register")}
-                  className="btn-gold px-4 py-2 rounded-lg text-xs inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <UserPlus className="w-3.5 h-3.5" />
-                  Register as Alumni / Member
-                </button>
-                {activeMember && activeMember.status === "Approved" && (
+                <span className="px-3 py-2 rounded-lg bg-navy-deep border border-gold/30 text-xs font-semibold text-ivory">
+                  {activeMember.fullName} · <span className="font-mono text-gold">{activeMember.id}</span>
+                </span>
+                {activeMember.status === "Approved" && (
                   <Link
                     href={`/verify/${encodeURIComponent(activeMember.id)}`}
                     className="btn-outline-ivory px-3.5 py-2 rounded-lg text-xs inline-flex items-center gap-1.5"
@@ -923,166 +1395,17 @@ export default function MemberPortalPage() {
                     Public QR Verification
                   </Link>
                 )}
-                {session?.kind === "member" && (
-                  <button
-                    type="button"
-                    onClick={() => void logout()}
-                    className="px-3 py-2 rounded-lg border border-gold/50 text-xs font-semibold text-gold hover:bg-gold hover:text-navy transition-colors cursor-pointer"
-                  >
-                    Verified ({session.memberId}) · Sign Out
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => void logout()}
+                  className="px-3.5 py-2 rounded-lg border border-gold/60 bg-navy-deep text-xs font-bold text-gold hover:bg-gold hover:text-navy transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  Sign Out
+                </button>
               </div>
             </div>
           </div>
-        </div>
-      </section>
-
-      {/* Account Identity Switcher & Student / Alumni Sign-In Bar */}
-      <section className="no-print bg-ivory-soft border-b border-navy/15 py-5">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-3">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
-            {/* Active Profile Switcher */}
-            <div className="lg:col-span-5 flex flex-col sm:flex-row sm:items-center gap-3">
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="w-8 h-8 rounded-lg bg-navy text-gold flex items-center justify-center border border-gold/50">
-                  <Users className="w-4 h-4" />
-                </span>
-                <div>
-                  <p className="text-[11px] uppercase tracking-wider font-bold text-navy/65">SANGAM—2026 Directory</p>
-                  <p className="text-xs font-semibold text-navy">Select Member / Student</p>
-                </div>
-              </div>
-              <select
-                aria-label="Switch active member profile"
-                value={activeMember?.id ?? ""}
-                onChange={(e) => setActiveMemberId(e.target.value)}
-                className="flex-1 bg-ivory border border-navy/25 rounded-lg px-3 py-2 text-sm font-semibold text-navy focus:outline-none focus:border-gold"
-              >
-                {db.members.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.fullName} — {m.id} ({m.category} · Batch {m.batchYear})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Password Sign In & SANGAM Profile Claim */}
-            <div className="lg:col-span-7">
-              <form onSubmit={handleAccountLogin} className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-2 flex-1 min-w-[180px] bg-ivory border border-navy/20 rounded-lg px-3 py-1.5">
-                  <KeyRound className="w-4 h-4 text-gold-deep shrink-0" />
-                  <input
-                    type="text"
-                    value={loginIdentifier}
-                    onChange={(e) => setLoginIdentifier(e.target.value)}
-                    placeholder="Name, Mobile, Email, or ID"
-                    className="w-full bg-transparent text-xs sm:text-sm text-navy placeholder:text-navy/45 focus:outline-none"
-                  />
-                </div>
-                <input
-                  type="password"
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
-                  placeholder={showClaimOtp ? "Set New Password (6+ chars)" : "Account Password"}
-                  className="w-40 sm:w-44 bg-ivory border border-navy/20 rounded-lg px-3 py-2 text-xs sm:text-sm text-navy placeholder:text-navy/45 focus:outline-none focus:border-gold"
-                />
-                {showClaimOtp && (
-                  <input
-                    type="text"
-                    value={loginClaimOtp}
-                    onChange={(e) => setLoginClaimOtp(e.target.value)}
-                    placeholder="Claim OTP"
-                    className="w-24 bg-ivory border border-gold rounded-lg px-2.5 py-2 text-xs font-bold text-navy focus:outline-none"
-                  />
-                )}
-                <button type="submit" className="btn-navy px-4 py-2 rounded-lg text-xs shrink-0 cursor-pointer">
-                  {showClaimOtp ? "Claim & Set Password" : "Sign In"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowClaimOtp((v) => !v)}
-                  className="btn-outline-navy px-3 py-2 rounded-lg text-xs shrink-0 cursor-pointer"
-                >
-                  {showClaimOtp ? "Use Password" : "Claim SANGAM ID"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("register")}
-                  className="btn-gold px-3 py-2 rounded-lg text-xs shrink-0 cursor-pointer"
-                >
-                  Sign Up
-                </button>
-              </form>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-navy/12">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-gold-deep mr-1">
-              1-Click Showcase Logins (Presentation):
-            </span>
-            <button
-              type="button"
-              disabled={demoLoginBusy !== null}
-              onClick={() => void handleDemoMemberLogin("student_2022")}
-              className="px-3 py-1.5 rounded-lg border border-navy/25 bg-ivory text-xs font-semibold text-navy hover:bg-navy hover:text-ivory hover:border-gold transition-colors cursor-pointer disabled:opacity-60"
-            >
-              {demoLoginBusy === "student_2022" ? "Signing in..." : "Student Scholar (Batch 2022)"}
-            </button>
-            <button
-              type="button"
-              disabled={demoLoginBusy !== null}
-              onClick={() => void handleDemoMemberLogin("student_2025")}
-              className="px-3 py-1.5 rounded-lg border border-navy/25 bg-ivory text-xs font-semibold text-navy hover:bg-navy hover:text-ivory hover:border-gold transition-colors cursor-pointer disabled:opacity-60"
-            >
-              {demoLoginBusy === "student_2025" ? "Signing in..." : "Student Member (Batch 2025)"}
-            </button>
-            <button
-              type="button"
-              disabled={demoLoginBusy !== null}
-              onClick={() => void handleDemoMemberLogin("final_year_founder")}
-              className="px-3 py-1.5 rounded-lg border border-saffron/40 bg-ivory text-xs font-semibold text-navy hover:bg-navy hover:text-ivory hover:border-gold transition-colors cursor-pointer disabled:opacity-60"
-            >
-              {demoLoginBusy === "final_year_founder"
-                ? "Signing in..."
-                : "Final-Year Startup Founder (2026)"}
-            </button>
-            <button
-              type="button"
-              disabled={demoLoginBusy !== null}
-              onClick={() => void handleDemoMemberLogin("alumni_mentor")}
-              className="px-3 py-1.5 rounded-lg border border-navy/25 bg-ivory text-xs font-semibold text-navy hover:bg-navy hover:text-ivory hover:border-gold transition-colors cursor-pointer disabled:opacity-60"
-            >
-              {demoLoginBusy === "alumni_mentor" ? "Signing in..." : "Verified Alumni Mentor"}
-            </button>
-            <button
-              type="button"
-              disabled={demoLoginBusy !== null}
-              onClick={() => void handleDemoMemberLogin("life_member")}
-              className="px-3 py-1.5 rounded-lg border border-gold bg-ivory text-xs font-semibold text-navy hover:bg-navy hover:text-ivory transition-colors cursor-pointer disabled:opacity-60"
-            >
-              {demoLoginBusy === "life_member" ? "Signing in..." : "Life Member & Donor"}
-            </button>
-          </div>
-
-          {panelMode === "student" &&
-            activeMember &&
-            activeMember.category !== "Student Member" &&
-            studentDemoMember && (
-              <div className="flex flex-wrap items-center justify-between gap-3 bg-ivory border border-gold/50 rounded-xl px-4 py-2.5 text-xs">
-                <span className="text-navy/80">
-                  You are currently viewing <strong>{activeMember.fullName}</strong> ({activeMember.category}) in
-                  Student Panel mode.
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setActiveMemberId(studentDemoMember.id)}
-                  className="btn-navy px-3 py-1.5 rounded-lg text-xs cursor-pointer"
-                >
-                  Switch to Student Record ({studentDemoMember.fullName})
-                </button>
-              </div>
-            )}
         </div>
       </section>
 
@@ -1130,7 +1453,7 @@ export default function MemberPortalPage() {
         )}
 
         {/* TAB 1: OVERVIEW, DIGITAL ID CARD & SELF-SERVICE PROFILE */}
-        {activeTab === "overview" && activeMember && (
+        {activeTab === "overview" && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             {/* Left Column: Status-Gated Smart Digital Membership ID Card */}
             <div className="lg:col-span-5 space-y-4">
@@ -1296,6 +1619,90 @@ export default function MemberPortalPage() {
                   );
                 })()
               )}
+
+              {/* Inline Update / Save Password Card */}
+              <form onSubmit={handleSaveNewPassword} className="no-print card-ivory rounded-2xl p-6 space-y-4">
+                <div className="flex items-center justify-between gap-2 border-b border-navy/10 pb-3">
+                  <div className="flex items-center gap-2">
+                    <KeyRound className="w-4 h-4 text-gold-deep" />
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-gold-deep block">
+                        Account Security
+                      </span>
+                      <h3 className="font-editorial text-lg font-bold text-navy">Update / Save Password</h3>
+                    </div>
+                  </div>
+                </div>
+
+                <p className="text-xs text-navy/75 leading-relaxed">
+                  Set or rotate your portal password for direct Email or Member ID sign-in alongside Google (Gmail) OAuth.
+                </p>
+
+                {passwordSaveError && (
+                  <div className="bg-navy text-ivory border border-gold rounded-lg p-3 text-xs flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 text-gold shrink-0" />
+                    <span>{passwordSaveError}</span>
+                  </div>
+                )}
+
+                {passwordSaveSuccess && (
+                  <div className="bg-ivory-soft border border-gold rounded-lg p-3 text-xs text-navy flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-gold-deep shrink-0" />
+                    <span>{passwordSaveSuccess}</span>
+                  </div>
+                )}
+
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-navy/70 mb-1">
+                      New Password (min 6 chars)
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showNewPassword ? "text" : "password"}
+                        minLength={6}
+                        required
+                        value={newPasswordInput}
+                        onChange={(e) => setNewPasswordInput(e.target.value)}
+                        placeholder="Enter new password"
+                        className="w-full bg-ivory-soft border border-navy/20 rounded-lg pl-3 pr-10 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowNewPassword((prev) => !prev)}
+                        aria-label={showNewPassword ? "Hide new password" : "Show new password"}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-navy/65 hover:text-navy cursor-pointer"
+                      >
+                        {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-navy/70 mb-1">
+                      Confirm New Password
+                    </label>
+                    <input
+                      type={showNewPassword ? "text" : "password"}
+                      minLength={6}
+                      required
+                      value={confirmNewPasswordInput}
+                      onChange={(e) => setConfirmNewPasswordInput(e.target.value)}
+                      placeholder="Re-enter new password"
+                      className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={passwordSaveBusy}
+                  className="w-full btn-navy py-2.5 px-4 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                >
+                  <Save className="w-3.5 h-3.5 text-gold" />
+                  {passwordSaveBusy ? "Saving Password..." : "Save Account Password"}
+                </button>
+              </form>
             </div>
 
             {/* Right Column: Quick KPIs + Self-Service Profile & Completion Meter */}
@@ -1425,26 +1832,6 @@ export default function MemberPortalPage() {
                 {/* Inline Edit Profile Form OR Read-only Profile View */}
                 {isEditingProfile ? (
                   <form onSubmit={handleSaveProfile} className="space-y-4 pt-2 border-t border-navy/10">
-                    {needsEditAuth && (
-                      <div className="bg-navy text-ivory rounded-xl p-3.5 border border-gold/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="text-xs">
-                          <p className="font-bold text-gold uppercase tracking-wider text-[10px]">
-                            Quick Profile Ownership Verification
-                          </p>
-                          <p className="text-ivory/85 mt-0.5">
-                            Confirm OTP (<code className="font-mono font-bold text-gold">2026</code>) when saving to unlock and update {activeMember.fullName}&rsquo;s details.
-                          </p>
-                        </div>
-                        <input
-                          type="text"
-                          value={inlineEditOtp}
-                          onChange={(e) => setInlineEditOtp(e.target.value)}
-                          placeholder="OTP: 2026"
-                          aria-label="Profile verification OTP"
-                          className="w-28 bg-navy-deep border border-gold/60 rounded-lg px-3 py-1.5 text-xs font-mono font-bold text-gold focus:outline-none"
-                        />
-                      </div>
-                    )}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label className="block text-[11px] font-bold uppercase tracking-wider text-navy/70 mb-1">
@@ -1793,7 +2180,7 @@ export default function MemberPortalPage() {
                       <div className="bg-ivory-soft rounded-xl p-3.5 border border-navy/10">
                         <p className="text-navy/55 uppercase font-bold text-[10px]">Private Contact (Member Only)</p>
                         <p className="font-semibold text-navy mt-1">{activeMember.email}</p>
-                        <p className="text-navy/75 mt-0.5">{activeMember.phone}</p>
+                        <p className="text-navy/75 mt-0.5">{activeMember.phone || "No mobile added yet"}</p>
                       </div>
                       <div className="bg-ivory-soft rounded-xl p-3.5 border border-navy/10">
                         <p className="text-navy/55 uppercase font-bold text-[10px]">Quick Portal Actions</p>
@@ -1829,7 +2216,7 @@ export default function MemberPortalPage() {
         )}
 
         {/* TAB 2: STUDENT PANEL — SCHOLARSHIPS & WELFARE REQUESTS TRACKER */}
-        {activeTab === "applications" && activeMember && (
+        {activeTab === "applications" && (
           <div className="space-y-10">
             {/* Student Panel Quick Summary Bar */}
             <div className="card-navy rounded-2xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
@@ -1926,7 +2313,7 @@ export default function MemberPortalPage() {
                               alreadyApplied
                                 ? "bg-navy text-gold"
                                 : isEligible
-                                ? "bg-laurel text-white"
+                                ? "bg-gold text-navy"
                                 : "bg-ivory-soft text-navy/60 border border-navy/15"
                             }`}
                           >
@@ -2232,7 +2619,7 @@ export default function MemberPortalPage() {
         )}
 
         {/* TAB 3: MENTORSHIP BOOKINGS, EVENT QR PASSES & DONATION RECEIPTS */}
-        {activeTab === "mentorship" && activeMember && (
+        {activeTab === "mentorship" && (
           <div className="space-y-10">
             {/* QR Event Passes */}
             <div>
@@ -2414,7 +2801,7 @@ export default function MemberPortalPage() {
         )}
 
         {/* TAB 4: NOTIFICATIONS & SUPPORT DESK */}
-        {activeTab === "notifications" && activeMember && (
+        {activeTab === "notifications" && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             {/* Left: Member Notifications */}
             <div className="lg:col-span-6 space-y-5">
@@ -2450,9 +2837,7 @@ export default function MemberPortalPage() {
                     <div
                       key={notif.id}
                       className={`rounded-xl p-5 border transition-colors ${
-                        notif.read
-                          ? "bg-ivory border-navy/12"
-                          : "bg-ivory-soft border-gold shadow-sm"
+                        notif.read ? "bg-ivory border-navy/12" : "bg-ivory-soft border-gold shadow-sm"
                       }`}
                     >
                       <div className="flex flex-wrap items-start justify-between gap-2 mb-2">
@@ -2617,513 +3002,10 @@ export default function MemberPortalPage() {
             </div>
           </div>
         )}
-
-        {/* TAB 5: FULL ALUMNI & MEMBER REGISTRATION FORM */}
-        {activeTab === "register" && (
-          <div className="max-w-4xl mx-auto">
-            <div className="card-ivory rounded-2xl p-6 sm:p-8 shadow-sm">
-              <div className="border-b border-navy/12 pb-5 mb-6">
-                <span className="text-xs font-bold uppercase tracking-[0.16em] text-gold-deep">
-                  Centralized Association CRM Enrollment
-                </span>
-                <h2 className="font-editorial text-2xl sm:text-3xl font-bold text-navy mt-1">
-                  Register as Alumni / Member
-                </h2>
-                <p className="text-sm text-navy/75 mt-1.5">
-                  Add yourself to the GT ECA Meena Educational &amp; Welfare Association directory. Your profile is
-                  activated immediately so you can view your Digital ID and edit or update your details anytime.
-                </p>
-              </div>
-
-              {regError && (
-                <div className="mb-6 bg-navy text-ivory border-2 border-gold rounded-xl p-4 flex items-start gap-3 text-xs sm:text-sm">
-                  <AlertCircle className="w-5 h-5 text-gold shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-bold text-gold">Registration Error</p>
-                    <p className="text-ivory/90 mt-0.5">{regError}</p>
-                  </div>
-                </div>
-              )}
-
-              <form onSubmit={handleRegisterSubmit} className="space-y-6">
-                {/* Personal Identity */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div className="sm:col-span-1">
-                    <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
-                      Full Name *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      minLength={2}
-                      value={regForm.fullName}
-                      onChange={(e) => setRegForm({ ...regForm, fullName: e.target.value })}
-                      placeholder="e.g., Er. Kavita Meena"
-                      className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3.5 py-2.5 text-sm text-navy focus:outline-none focus:border-gold"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
-                      Gender
-                    </label>
-                    <select
-                      value={regForm.gender}
-                      onChange={(e) => setRegForm({ ...regForm, gender: e.target.value })}
-                      className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3.5 py-2.5 text-sm text-navy focus:outline-none focus:border-gold"
-                    >
-                      {GENDERS.map((g) => (
-                        <option key={g} value={g}>
-                          {g}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
-                      Date of Birth
-                    </label>
-                    <input
-                      type="date"
-                      value={regForm.dateOfBirth}
-                      onChange={(e) => setRegForm({ ...regForm, dateOfBirth: e.target.value })}
-                      className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3.5 py-2.5 text-sm text-navy focus:outline-none focus:border-gold"
-                    />
-                  </div>
-                </div>
-
-                {/* Verified Contact Fields */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="bg-ivory-soft rounded-xl p-4 border border-navy/12 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <label className="text-xs font-bold uppercase tracking-wider text-navy/75">
-                        Phone / WhatsApp
-                      </label>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          regForm.mobileVerified ? "bg-navy text-gold" : "bg-ivory border border-navy/20 text-navy/70"
-                        }`}
-                      >
-                        {regForm.mobileVerified ? "Mobile Verified" : "Unverified"}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        value={regForm.phone}
-                        onChange={(e) =>
-                          setRegForm({ ...regForm, phone: e.target.value, mobileVerified: false })
-                        }
-                        placeholder="+91 98290 00000"
-                        className="flex-1 bg-ivory border border-navy/20 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
-                      />
-                      <button
-                        type="button"
-                        onClick={handleVerifyRegMobileOtp}
-                        className="btn-navy px-3 py-2 rounded-lg text-xs shrink-0 cursor-pointer"
-                      >
-                        Verify Mobile OTP
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="bg-ivory-soft rounded-xl p-4 border border-navy/12 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <label className="text-xs font-bold uppercase tracking-wider text-navy/75">
-                        Email Address
-                      </label>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          regForm.emailVerified ? "bg-navy text-gold" : "bg-ivory border border-navy/20 text-navy/70"
-                        }`}
-                      >
-                        {regForm.emailVerified ? "Email Verified" : "Unverified"}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="email"
-                        value={regForm.email}
-                        onChange={(e) => setRegForm({ ...regForm, email: e.target.value })}
-                        placeholder="member@ecameena.org (optional if phone entered)"
-                        className="flex-1 bg-ivory border border-navy/20 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setRegForm((prev) => ({ ...prev, emailVerified: !prev.emailVerified }))
-                        }
-                        className={`px-3 py-2 rounded-lg text-xs font-semibold shrink-0 cursor-pointer ${
-                          regForm.emailVerified ? "btn-gold" : "btn-outline-navy"
-                        }`}
-                      >
-                        {regForm.emailVerified ? "Verified ✓" : "Verify Email"}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Account Password & Academic Eligibility */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
-                      Create Account Password *
-                    </label>
-                    <input
-                      type="password"
-                      minLength={6}
-                      value={regForm.password}
-                      onChange={(e) => setRegForm({ ...regForm, password: e.target.value })}
-                      placeholder="Min 6 characters for login"
-                      className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3.5 py-2.5 text-sm text-navy focus:outline-none focus:border-gold"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
-                      Academic Aggregate (%)
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={100}
-                      step="0.1"
-                      value={regForm.academicPercentage}
-                      onChange={(e) => setRegForm({ ...regForm, academicPercentage: e.target.value })}
-                      placeholder="e.g., 78.5 (for scholarships)"
-                      className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3.5 py-2.5 text-sm text-navy focus:outline-none focus:border-gold"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
-                      Annual Family Income (₹)
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={regForm.familyIncomeInr}
-                      onChange={(e) => setRegForm({ ...regForm, familyIncomeInr: e.target.value })}
-                      placeholder="e.g., 250000"
-                      className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3.5 py-2.5 text-sm text-navy focus:outline-none focus:border-gold"
-                    />
-                  </div>
-                </div>
-
-                {/* Academic Credentials */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-                  <div className="lg:col-span-2">
-                    <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
-                      College *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={regForm.college}
-                      onChange={(e) => setRegForm({ ...regForm, college: e.target.value })}
-                      className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3.5 py-2.5 text-sm text-navy focus:outline-none focus:border-gold"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
-                      Department *
-                    </label>
-                    <select
-                      value={regForm.department}
-                      onChange={(e) => setRegForm({ ...regForm, department: e.target.value })}
-                      className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3.5 py-2.5 text-sm text-navy focus:outline-none focus:border-gold"
-                    >
-                      {DEPARTMENTS.map((d) => (
-                        <option key={d} value={d}>
-                          {d}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
-                      Degree *
-                    </label>
-                    <select
-                      value={regForm.degree}
-                      onChange={(e) => setRegForm({ ...regForm, degree: e.target.value })}
-                      className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3.5 py-2.5 text-sm text-navy focus:outline-none focus:border-gold"
-                    >
-                      {DEGREES.map((deg) => (
-                        <option key={deg} value={deg}>
-                          {deg}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
-                        Admit *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        minLength={2}
-                        value={regForm.admissionYear}
-                        onChange={(e) => setRegForm({ ...regForm, admissionYear: e.target.value })}
-                        placeholder="2020"
-                        className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-2.5 py-2.5 text-sm text-navy focus:outline-none focus:border-gold"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
-                        Pass *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        minLength={2}
-                        value={regForm.passingYear}
-                        onChange={(e) => setRegForm({ ...regForm, passingYear: e.target.value })}
-                        placeholder="2024"
-                        className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-2.5 py-2.5 text-sm text-navy focus:outline-none focus:border-gold"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Professional & Chapter Details */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
-                      Occupation *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      minLength={2}
-                      value={regForm.occupation}
-                      onChange={(e) => setRegForm({ ...regForm, occupation: e.target.value })}
-                      placeholder="Software Engineer / Student"
-                      className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3.5 py-2.5 text-sm text-navy focus:outline-none focus:border-gold"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
-                      Organization
-                    </label>
-                    <input
-                      type="text"
-                      value={regForm.organization}
-                      onChange={(e) => setRegForm({ ...regForm, organization: e.target.value })}
-                      placeholder="Organization / Dept / Company"
-                      className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3.5 py-2.5 text-sm text-navy focus:outline-none focus:border-gold"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
-                      Designation
-                    </label>
-                    <input
-                      type="text"
-                      value={regForm.designation}
-                      onChange={(e) => setRegForm({ ...regForm, designation: e.target.value })}
-                      placeholder="Senior Engineer / Student Scholar"
-                      className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3.5 py-2.5 text-sm text-navy focus:outline-none focus:border-gold"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
-                      Profession Group *
-                    </label>
-                    <select
-                      value={regForm.professionGroup}
-                      onChange={(e) =>
-                        setRegForm({ ...regForm, professionGroup: e.target.value as MemberProfessionGroup })
-                      }
-                      className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3.5 py-2.5 text-sm text-navy focus:outline-none focus:border-gold"
-                    >
-                      {PROFESSION_GROUPS.map((pg) => (
-                        <option key={pg} value={pg}>
-                          {pg}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
-                      Membership Category *
-                    </label>
-                    <select
-                      value={regForm.category}
-                      onChange={(e) => setRegForm({ ...regForm, category: e.target.value as MembershipCategory })}
-                      className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3.5 py-2.5 text-sm text-navy focus:outline-none focus:border-gold"
-                    >
-                      {MEMBERSHIP_CATEGORIES.map((cat) => (
-                        <option key={cat} value={cat}>
-                          {cat}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
-                      LinkedIn URL
-                    </label>
-                    <input
-                      type="text"
-                      value={regForm.linkedinUrl}
-                      onChange={(e) => setRegForm({ ...regForm, linkedinUrl: e.target.value })}
-                      placeholder="https://linkedin.com/in/username"
-                      className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3.5 py-2.5 text-sm text-navy focus:outline-none focus:border-gold"
-                    />
-                  </div>
-                </div>
-
-                {/* Full Address, City, State & Skills */}
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
-                    Full Residential / Correspondence Address
-                  </label>
-                  <input
-                    type="text"
-                    value={regForm.address}
-                    onChange={(e) => setRegForm({ ...regForm, address: e.target.value })}
-                    placeholder="Village / Street, Post, Tehsil, District (as in SANGAM Directory)"
-                    className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3.5 py-2.5 text-sm text-navy focus:outline-none focus:border-gold"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
-                      City / District *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      minLength={2}
-                      value={regForm.city}
-                      onChange={(e) => setRegForm({ ...regForm, city: e.target.value })}
-                      placeholder="Ajmer"
-                      className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3.5 py-2.5 text-sm text-navy focus:outline-none focus:border-gold"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
-                      State *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      minLength={2}
-                      value={regForm.state}
-                      onChange={(e) => setRegForm({ ...regForm, state: e.target.value })}
-                      placeholder="Rajasthan"
-                      className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3.5 py-2.5 text-sm text-navy focus:outline-none focus:border-gold"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
-                      Skills (comma-separated)
-                    </label>
-                    <input
-                      type="text"
-                      value={regForm.skillsText}
-                      onChange={(e) => setRegForm({ ...regForm, skillsText: e.target.value })}
-                      placeholder="GATE Prep, Cloud, Mentorship"
-                      className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3.5 py-2.5 text-sm text-navy focus:outline-none focus:border-gold"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
-                    Bio / Community Objective
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={regForm.bio}
-                    onChange={(e) => setRegForm({ ...regForm, bio: e.target.value })}
-                    placeholder="Share your background and how you would like to engage with ECA students and alumni..."
-                    className="w-full bg-ivory-soft border border-navy/20 rounded-lg px-3.5 py-2.5 text-sm text-navy focus:outline-none focus:border-gold"
-                  />
-                </div>
-
-                {/* Preferences & Opt-ins */}
-                <div className="bg-ivory-soft rounded-xl p-4 border border-navy/12 grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-                  <label className="flex items-start gap-2.5 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={regForm.isMentor}
-                      onChange={(e) => setRegForm({ ...regForm, isMentor: e.target.checked })}
-                      className="mt-0.5 accent-navy"
-                    />
-                    <span>
-                      <strong className="block text-navy">Volunteer as Mentor</strong>
-                      <span className="text-navy/65">Guide juniors on GATE, UPSC, or placements</span>
-                    </span>
-                  </label>
-
-                  <div className="space-y-2">
-                    <label className="flex items-start gap-2.5 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={regForm.isBloodDonor}
-                        onChange={(e) => setRegForm({ ...regForm, isBloodDonor: e.target.checked })}
-                        className="mt-0.5 accent-navy"
-                      />
-                      <span>
-                        <strong className="block text-navy">Emergency Blood Donor</strong>
-                        <span className="text-navy/65">List availability for campus drives</span>
-                      </span>
-                    </label>
-                    {regForm.isBloodDonor && (
-                      <select
-                        value={regForm.bloodGroup}
-                        onChange={(e) => setRegForm({ ...regForm, bloodGroup: e.target.value })}
-                        aria-label="Blood group"
-                        className="w-full bg-ivory border border-navy/20 rounded px-2.5 py-1 text-xs text-navy"
-                      >
-                        {["O+", "O-", "A+", "A-", "B+", "B-", "AB+", "AB-"].map((bg) => (
-                          <option key={bg} value={bg}>
-                            Blood Group: {bg}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                  </div>
-
-                  <label className="flex items-start gap-2.5 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={regForm.privacyPublicDirectory}
-                      onChange={(e) => setRegForm({ ...regForm, privacyPublicDirectory: e.target.checked })}
-                      className="mt-0.5 accent-navy"
-                    />
-                    <span>
-                      <strong className="block text-navy">Public Alumni Directory</strong>
-                      <span className="text-navy/65">Show name &amp; batch (phone always private)</span>
-                    </span>
-                  </label>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
-                  <p className="text-xs text-navy/65 flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 text-gold-deep" />
-                    Your profile appears immediately in the directory and can be edited anytime.
-                  </p>
-                  <button
-                    type="submit"
-                    disabled={isSubmittingReg}
-                    className="btn-gold px-6 py-3 rounded-xl text-sm inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
-                  >
-                    <BadgeCheck className="w-4 h-4" />
-                    {isSubmittingReg ? "Submitting Registration..." : "Submit Registration & Generate ID"}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
       </section>
 
       {/* Printable Membership Certificate Modal (Approved Members Only) */}
-      {showCertificateModal && activeMember && activeMember.status === "Approved" && (
+      {showCertificateModal && activeMember.status === "Approved" && (
         <div className="fixed inset-0 z-50 bg-navy/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-ivory text-navy rounded-2xl max-w-3xl w-full p-6 sm:p-10 border-4 border-gold shadow-2xl relative">
             <div className="no-print flex items-center justify-between gap-3 pb-4 mb-6 border-b border-navy/15">

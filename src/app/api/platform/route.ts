@@ -120,6 +120,8 @@ const memberInputShape = z.object({
   email: z.string().email().or(z.literal("")).default(""),
   phone: z.string().min(8).or(z.literal("")).default(""),
   password: z.string().min(6).max(120).optional(),
+  firebaseUid: z.string().optional(),
+  assignedAdminRole: z.string().optional(),
   mobileVerified: z.boolean().default(true),
   emailVerified: z.boolean().default(false),
   college: z.string().default("GT ECA Meena Educational & Welfare Association"),

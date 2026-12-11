@@ -19,10 +19,10 @@ import {
   Eye,
   FileSpreadsheet,
   FileText,
-  GraduationCap,
   HeartHandshake,
   History,
   Lock,
+  LogOut,
   MessageSquareWarning,
   Newspaper,
   Plus,
@@ -39,6 +39,7 @@ import {
   X,
 } from "lucide-react";
 import { usePlatform } from "@/components/PlatformContext";
+import { isFirebaseConfigured } from "@/lib/firebase-client";
 import {
   ALL_ADMIN_ROLES,
   ALL_GRANULAR_PERMISSIONS,
@@ -73,20 +74,6 @@ type AdminSectionTab =
   | "audit";
 
 const PAGE_SIZE = 6;
-
-const ROLE_SHOWCASE_HINTS: Record<string, string> = {
-  "Super Admin": "Full CRM, RBAC & Settings",
-  President: "Approvals, Grants & Oversight",
-  "Vice President": "Member CRM & Mentorship",
-  "General Secretary": "Governance, Events & Settings",
-  Treasurer: "Finance, Donations & Vouchers",
-  "Education Committee": "Scholarships & Opportunities",
-  "Welfare Committee": "Confidential Student Welfare",
-  "Event Coordinator": "Events & Registrations",
-  "Membership Coordinator": "Directory & Approvals CRM",
-  "Content Manager": "News, Achievements & Jobs",
-  Auditor: "Read-Only Finance & Audit Logs",
-};
 
 function getPreferredTabForRole(role: AdminRole): AdminSectionTab {
   if (role === "Treasurer") return "finance";
@@ -206,6 +193,7 @@ interface MemberFormState {
   bio: string;
   skillsText: string;
   status: "Pending" | "Approved";
+  assignedAdminRole: string;
   mobileVerified: boolean;
   emailVerified: boolean;
   isMentor: boolean;
@@ -236,6 +224,7 @@ const EMPTY_MEMBER_FORM: MemberFormState = {
   bio: "",
   skillsText: "",
   status: "Approved",
+  assignedAdminRole: "",
   mobileVerified: true,
   emailVerified: false,
   isMentor: false,
@@ -420,8 +409,8 @@ function RbacLockNotice({
           Role &ldquo;{activeRole}&rdquo; does not hold access to {moduleTitle}
         </h3>
         <p className="text-xs text-ivory/80 leading-relaxed">
-          Switch to an authorized role in the Role Selector bar above (such as <strong>Super Admin</strong> or the
-          designated committee officer) or update granular permissions in the Custom Permission Builder.
+          Sign in as an authorized officer (such as <strong>Super Admin</strong> or the designated committee
+          officer) or update granular permissions in the Custom Permission Builder.
         </p>
       </div>
     </div>
@@ -457,7 +446,8 @@ function EmptyState({
 }
 
 export default function AdminPortalPage() {
-  const { db, isLoaded, session, sessionLoaded, loginAdmin, logout, mutatePlatform, notify } = usePlatform();
+  const { db, isLoaded, session, sessionLoaded, loginAdmin, loginWithGoogle, logout, mutatePlatform, notify } =
+    usePlatform();
 
   // Role & Panel State
   const [activeRole, setActiveRole] = useState<AdminRole>("Super Admin");
@@ -473,6 +463,7 @@ export default function AdminPortalPage() {
   const [loginMfaCode, setLoginMfaCode] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [isGoogleLoggingIn, setIsGoogleLoggingIn] = useState(false);
 
   useEffect(() => {
     if (session?.kind === "admin") {
@@ -480,6 +471,7 @@ export default function AdminPortalPage() {
       setActorName(session.actorName);
       const nextPanel = getDefaultPanelForRole(session.role);
       setActivePanel(nextPanel);
+      setActiveTab(getPreferredTabForRole(session.role));
     }
   }, [session]);
 
@@ -595,15 +587,20 @@ export default function AdminPortalPage() {
   };
 
   // CRM KPI Metrics
+  const pendingMembers = useMemo(
+    () => db.members.filter((m) => m.status === "Pending"),
+    [db.members]
+  );
+
   const crmKpis = useMemo(() => {
     const total = db.members.length;
     const approved = db.members.filter((m) => m.status === "Approved").length;
-    const pending = db.members.filter((m) => m.status === "Pending").length;
+    const pending = pendingMembers.length;
     const inactive = db.members.filter((m) =>
       ["Suspended", "Blocked", "Deactivated", "Rejected"].includes(m.status)
     ).length;
     return { total, approved, pending, inactive };
-  }, [db.members]);
+  }, [db.members, pendingMembers.length]);
 
   // Department & Passing Year Quick Report Counts
   const departmentCounts = useMemo(() => {
@@ -682,6 +679,30 @@ export default function AdminPortalPage() {
     () => db.members.find((m) => m.id === viewMemberId) || null,
     [db.members, viewMemberId]
   );
+
+  const [viewRoleDraft, setViewRoleDraft] = useState("");
+  useEffect(() => {
+    setViewRoleDraft(viewedMember?.assignedAdminRole || "");
+  }, [viewedMember?.id, viewedMember?.assignedAdminRole]);
+
+  const handleSaveViewModalRole = async () => {
+    if (!viewedMember) return;
+    setBusyKey(`view-role-${viewedMember.id}`);
+    const res = await mutatePlatform("admin_edit_member", {
+      actorName: actorName.trim() || activeRole,
+      actorRole: activeRole,
+      id: viewedMember.id,
+      updates: { assignedAdminRole: viewRoleDraft },
+    });
+    if (res.ok) {
+      notify(
+        viewRoleDraft
+          ? `Assigned '${viewRoleDraft}' role to ${viewedMember.fullName} for Google OAuth Admin sign-in.`
+          : `Cleared Admin role assignment for ${viewedMember.fullName}.`
+      );
+    }
+    setBusyKey(null);
+  };
 
   const hasActiveCrmFilters =
     searchQuery !== "" ||
@@ -770,6 +791,7 @@ export default function AdminPortalPage() {
       bio: m.bio,
       skillsText: m.skills.join(", "),
       status: m.status === "Pending" ? "Pending" : "Approved",
+      assignedAdminRole: m.assignedAdminRole || "",
       mobileVerified: m.mobileVerified,
       emailVerified: m.emailVerified,
       isMentor: m.isMentor,
@@ -840,11 +862,15 @@ export default function AdminPortalPage() {
 
     setBusyKey("member-form");
     if (editMemberId) {
+      const updatesPayload =
+        activeRole === "Super Admin"
+          ? { ...commonPayload, assignedAdminRole: memberForm.assignedAdminRole }
+          : commonPayload;
       const res = await mutatePlatform("admin_edit_member", {
         actorName: actorName.trim() || activeRole,
         actorRole: activeRole,
         id: editMemberId,
-        updates: commonPayload,
+        updates: updatesPayload,
       });
       if (res.ok) {
         notify(`Updated member ${editMemberId}`);
@@ -1211,31 +1237,41 @@ export default function AdminPortalPage() {
     notify(`Signed in securely as ${loginName.trim()} (${loginRole}).`);
   };
 
-  const handleQuickDemoRoleLogin = async (role: AdminRole) => {
-    const actor = ROLE_DEFAULT_ACTORS[role] || `${role} Officer`;
-    setLoginRole(role);
-    setLoginName(actor);
+  const handleGoogleAdminSignIn = async () => {
     setLoginError(null);
-    setIsLoggingIn(true);
-    const res = await loginAdmin(role, actor, "ECAMEENA-2026", loginMfaCode.trim() || undefined);
-    setIsLoggingIn(false);
+    setIsGoogleLoggingIn(true);
+    const res = await loginWithGoogle("admin");
+    setIsGoogleLoggingIn(false);
     if (!res.ok) {
-      setLoginError(
-        res.error ||
-          "Custom ADMIN_PASSCODE / MFA is enabled on this server. Enter the configured passcode above to sign in."
-      );
+      setLoginError(res.error || "Google account is not authorized for Admin ERP access.");
       return;
     }
-    const targetPanel = getDefaultPanelForRole(role);
-    setActivePanel(targetPanel);
-    setActiveTab(getPreferredTabForRole(role));
-    notify(`Presentation Showcase: Logged in as ${actor} (${role}).`);
+    if (res.session?.kind === "admin") {
+      setActiveRole(res.session.role);
+      setActorName(res.session.actorName);
+      setActivePanel(getDefaultPanelForRole(res.session.role));
+      setActiveTab(getPreferredTabForRole(res.session.role));
+      notify(`Signed in via Google OAuth as ${res.session.actorName} (${res.session.role}).`);
+    }
   };
+
+  const firebaseConfigured = isFirebaseConfigured();
+
+  if (!sessionLoaded) {
+    return (
+      <div className="min-h-screen bg-ivory-soft text-navy flex items-center justify-center p-4">
+        <div className="bg-ivory border border-gold/50 rounded-2xl px-6 py-5 shadow-md flex items-center gap-3 text-sm font-semibold text-navy">
+          <RefreshCw className="w-4 h-4 text-gold-deep animate-spin" />
+          <span>Verifying Admin Governance Session...</span>
+        </div>
+      </div>
+    );
+  }
 
   if (sessionLoaded && session?.kind !== "admin") {
     return (
       <div className="min-h-screen bg-ivory-soft text-navy py-12 px-4">
-        <div className="max-w-2xl mx-auto card-ivory rounded-2xl border-2 border-gold shadow-xl overflow-hidden">
+        <div className="max-w-xl mx-auto card-ivory rounded-2xl border-2 border-gold shadow-xl overflow-hidden">
           <div className="bg-navy text-ivory p-6 border-b-4 border-gold">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-gold">
               <Lock className="w-3.5 h-3.5" />
@@ -1248,121 +1284,136 @@ export default function AdminPortalPage() {
               Server-verified HMAC session authentication protects member CRM records, approvals, financial vouchers, and audit logs.
             </p>
           </div>
-          <form onSubmit={handleAdminSignIn} className="p-6 space-y-4 bg-ivory">
+
+          <div className="p-6 space-y-5 bg-ivory">
             {loginError && (
-              <div className="rounded-lg border border-red-300 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800">
+              <div className="rounded-lg border border-gold bg-gold/15 px-3.5 py-2.5 text-xs font-medium text-navy">
                 {loginError}
               </div>
             )}
-            <div>
-              <label className="block text-xs font-semibold text-navy mb-1.5">
-                Committee / Officer Role
-              </label>
-              <select
-                value={loginRole}
-                onChange={(e) => {
-                  const role = e.target.value;
-                  setLoginRole(role);
-                  setLoginName(ROLE_DEFAULT_ACTORS[role] || `${role} Officer`);
-                }}
-                className="w-full rounded-lg border border-navy/25 bg-ivory px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
-              >
-                {allRoles.map((role) => (
-                  <option key={role} value={role}>
-                    {role}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-navy mb-1.5">
-                Officer Display Name
-              </label>
-              <input
-                type="text"
-                value={loginName}
-                onChange={(e) => setLoginName(e.target.value)}
-                required
-                className="w-full rounded-lg border border-navy/25 bg-ivory px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-navy mb-1.5">
-                Officer Passcode
-              </label>
-              <input
-                type="password"
-                value={loginPasscode}
-                onChange={(e) => setLoginPasscode(e.target.value)}
-                placeholder="Enter Officer Passcode"
-                required
-                className="w-full rounded-lg border border-navy/25 bg-ivory px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
-              />
-              <p className="text-[11px] text-navy/65 mt-1.5">
-                Server-enforced via <code className="font-mono">ADMIN_PASSCODE</code> or <code className="font-mono">ADMIN_PASSCODE_HASH</code>.
-              </p>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-navy mb-1.5">
-                Officer MFA Code <span className="text-navy/55 font-normal">(required if ADMIN_MFA_CODE is set)</span>
-              </label>
-              <input
-                type="text"
-                inputMode="numeric"
-                value={loginMfaCode}
-                onChange={(e) => setLoginMfaCode(e.target.value)}
-                placeholder="Optional 6-digit MFA code"
-                className="w-full rounded-lg border border-navy/25 bg-ivory px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={isLoggingIn}
-              className="w-full btn-navy py-2.5 rounded-lg text-sm cursor-pointer disabled:opacity-60"
-            >
-              {isLoggingIn ? "Verifying Credentials..." : "Sign In to Admin ERP"}
-            </button>
 
-            <div className="pt-4 border-t border-navy/15 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-gold-deep">
-                  1-Click Showcase Login (All {allRoles.length} Roles)
+            {/* Google OAuth Sign-In for Authorized Committee Gmail */}
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                disabled={isGoogleLoggingIn || isLoggingIn || !firebaseConfigured}
+                onClick={() => void handleGoogleAdminSignIn()}
+                className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-3 rounded-lg bg-navy text-ivory text-sm font-bold border border-gold/60 hover:bg-navy-deep disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              >
+                <ShieldCheck className="w-4 h-4 text-gold shrink-0" />
+                <span>
+                  {isGoogleLoggingIn
+                    ? "Verifying Authorized Gmail..."
+                    : "Sign In with Google (Authorized Gmail)"}
                 </span>
-                <span className="text-[10px] font-mono text-navy/60 bg-ivory-soft px-2 py-0.5 rounded border border-navy/15">
-                  Passcode: ECAMEENA-2026
-                </span>
-              </div>
-              <p className="text-[11px] text-navy/70 leading-relaxed">
-                Click any officer or committee role below to jump straight into its RBAC-scoped CRM dashboard for presentation:
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                {allRoles.map((role) => (
-                  <button
-                    key={role}
-                    type="button"
-                    disabled={isLoggingIn}
-                    onClick={() => void handleQuickDemoRoleLogin(role)}
-                    className="text-left px-3 py-2 rounded-lg border border-navy/20 bg-ivory-soft hover:border-gold hover:bg-navy hover:text-ivory transition-colors cursor-pointer disabled:opacity-60 group"
-                  >
-                    <p className="text-xs font-bold leading-tight">{role}</p>
-                    <p className="text-[10px] text-navy/65 group-hover:text-gold mt-0.5">
-                      {ROLE_SHOWCASE_HINTS[role] || "Custom Committee Role"}
-                    </p>
-                  </button>
-                ))}
-              </div>
+              </button>
+
+              {!firebaseConfigured ? (
+                <p className="text-[11px] text-navy/80 bg-ivory-soft border border-navy/15 rounded-lg px-3 py-2 leading-relaxed">
+                  Firebase Google OAuth is not configured on this environment (missing{" "}
+                  <code className="font-mono">NEXT_PUBLIC_FIREBASE_*</code> keys). Configure Firebase in{" "}
+                  <code className="font-mono">.env.local</code> or use the Officer Passcode below.
+                </p>
+              ) : (
+                <p className="text-[11px] text-navy/70 text-center">
+                  Authorized for Super Admin and Approved members assigned an Admin Role in CRM.
+                </p>
+              )}
             </div>
-          </form>
+
+            {/* Clean Divider */}
+            <div className="relative flex items-center py-0.5">
+              <div className="flex-grow border-t border-navy/15" />
+              <span className="shrink-0 mx-3 text-[11px] font-bold uppercase tracking-wider text-navy/60">
+                or sign in with Officer Passcode
+              </span>
+              <div className="flex-grow border-t border-navy/15" />
+            </div>
+
+            {/* Officer Role + Passcode (+ optional MFA) Form */}
+            <form onSubmit={handleAdminSignIn} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-navy mb-1.5">
+                  Committee / Officer Role
+                </label>
+                <select
+                  value={loginRole}
+                  onChange={(e) => {
+                    const role = e.target.value;
+                    setLoginRole(role);
+                    setLoginName(ROLE_DEFAULT_ACTORS[role] || `${role} Officer`);
+                  }}
+                  className="w-full rounded-lg border border-navy/25 bg-ivory px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                >
+                  {allRoles.map((role) => (
+                    <option key={role} value={role}>
+                      {role}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-navy mb-1.5">
+                  Officer Display Name
+                </label>
+                <input
+                  type="text"
+                  value={loginName}
+                  onChange={(e) => setLoginName(e.target.value)}
+                  required
+                  className="w-full rounded-lg border border-navy/25 bg-ivory px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-navy mb-1.5">
+                  Officer Passcode
+                </label>
+                <input
+                  type="password"
+                  value={loginPasscode}
+                  onChange={(e) => setLoginPasscode(e.target.value)}
+                  placeholder="Enter Officer Passcode"
+                  required
+                  className="w-full rounded-lg border border-navy/25 bg-ivory px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                />
+                <p className="text-[11px] text-navy/65 mt-1.5">
+                  Server-enforced via <code className="font-mono">ADMIN_PASSCODE</code> or <code className="font-mono">ADMIN_PASSCODE_HASH</code>.
+                </p>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-navy mb-1.5">
+                  Officer MFA Code <span className="text-navy/55 font-normal">(required if ADMIN_MFA_CODE is set)</span>
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={loginMfaCode}
+                  onChange={(e) => setLoginMfaCode(e.target.value)}
+                  placeholder="Optional 6-digit MFA code"
+                  className="w-full rounded-lg border border-navy/25 bg-ivory px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={isLoggingIn || isGoogleLoggingIn}
+                className="w-full btn-navy py-2.5 rounded-lg text-sm cursor-pointer disabled:opacity-60"
+              >
+                {isLoggingIn ? "Verifying Credentials..." : "Sign In to Admin ERP"}
+              </button>
+            </form>
+          </div>
         </div>
       </div>
     );
   }
 
+  const isSuperAdminSession = session?.kind === "admin" && session.role === "Super Admin";
+
   return (
     <div className="min-h-screen bg-ivory-soft text-navy">
-      {/* Top Institutional Header & Role Switcher */}
+      {/* Top Institutional Command Header */}
       <header className="bg-navy text-ivory border-b border-gold/40 no-print">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 space-y-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 space-y-3">
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
             <div>
               <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-gold">
@@ -1371,34 +1422,68 @@ export default function AdminPortalPage() {
                 {!isLoaded && <span className="text-ivory/70">· Syncing...</span>}
               </div>
               <h1 className="font-editorial text-xl sm:text-2xl font-bold text-ivory mt-0.5">
-                Multi-Panel Admin Command Console
+                Admin Governance &amp; CRM Console
               </h1>
             </div>
 
-            {/* Active Role & Actor Name Controls */}
+            {/* Signed-In Officer Identity, Super Admin Preview Dropdown & Actions */}
             <div className="flex flex-wrap items-center gap-2.5 bg-navy-deep border border-gold/40 rounded-xl p-2.5">
-              <div className="flex flex-col">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-gold px-1">
-                  Verified Officer Role
+              <div className="flex flex-col px-1.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-gold">
+                  Signed-In Officer
                 </span>
-                <span className="px-2.5 py-1.5 text-xs font-semibold text-ivory">
-                  {activeRole}
+                <span className="text-xs font-semibold text-ivory mt-0.5">{actorName}</span>
+              </div>
+
+              <div className="flex flex-col border-l border-ivory/15 pl-2.5 pr-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-gold">
+                  Verified Role
+                </span>
+                <span className="mt-0.5 inline-flex items-center px-2 py-0.5 rounded bg-gold/20 border border-gold/60 text-[11px] font-bold text-gold">
+                  {session?.kind === "admin" ? session.role : activeRole}
                 </span>
               </div>
 
-              <div className="flex flex-col border-l border-ivory/15 pl-2.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-gold px-1">
-                  Actor Name
-                </span>
-                <span className="px-2.5 py-1.5 text-xs text-ivory/90">
-                  {actorName}
-                </span>
-              </div>
+              {isSuperAdminSession && (
+                <div className="flex flex-col border-l border-ivory/15 pl-2.5">
+                  <label
+                    htmlFor="super-admin-role-preview"
+                    className="text-[10px] font-bold uppercase tracking-wider text-gold"
+                  >
+                    Preview Role
+                  </label>
+                  <select
+                    id="super-admin-role-preview"
+                    value={activeRole}
+                    onChange={(e) => {
+                      const nextRole = e.target.value;
+                      setActiveRole(nextRole);
+                      setActivePanel(getDefaultPanelForRole(nextRole));
+                      setActiveTab(getPreferredTabForRole(nextRole));
+                    }}
+                    className="mt-0.5 bg-navy text-ivory text-xs font-semibold rounded-md border border-ivory/25 px-2 py-1 focus:outline-none focus:border-gold"
+                  >
+                    {allRoles.map((role) => (
+                      <option key={role} value={role}>
+                        {role}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <Link
+                href="/portal/member"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-ivory/25 text-xs font-semibold text-ivory hover:border-gold hover:text-gold transition-colors"
+              >
+                <span>Member Portal</span>
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </Link>
 
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="self-end inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-ivory/25 text-xs font-semibold text-ivory hover:border-gold hover:text-gold transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-ivory/25 text-xs font-semibold text-ivory hover:border-gold hover:text-gold transition-colors cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5" />
                 Print
@@ -1407,16 +1492,21 @@ export default function AdminPortalPage() {
               <button
                 type="button"
                 onClick={() => void logout()}
-                className="self-end inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold text-navy text-xs font-bold hover:bg-gold-deep transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold text-navy text-xs font-bold hover:bg-gold-deep transition-colors cursor-pointer"
               >
-                Switch / Sign Out
+                <LogOut className="w-3.5 h-3.5" />
+                Sign Out
               </button>
             </div>
           </div>
 
           {/* Granular Capability Strip */}
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-            <span className="text-ivory/70 font-semibold mr-1">Active Granular Permissions:</span>
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] pt-1 border-t border-ivory/10">
+            <span className="text-ivory/70 font-semibold mr-1">
+              {isSuperAdminSession && activeRole !== "Super Admin"
+                ? `Previewing "${activeRole}" Permissions:`
+                : "Active Permissions:"}
+            </span>
             {ALL_GRANULAR_PERMISSIONS.map((perm) => {
               const granted = hasGranularPermission(db.rolePermissions, activeRole, perm.key);
               return (
@@ -1434,48 +1524,25 @@ export default function AdminPortalPage() {
               );
             })}
           </div>
-
-          {/* 1-Click Presentation Role Switcher */}
-          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-ivory/10 text-[11px]">
-            <span className="text-gold font-bold uppercase tracking-wider text-[10px] mr-1">
-              1-Click Role Switch (Showcase):
-            </span>
-            {allRoles.map((role) => {
-              const isCurrent = activeRole === role;
-              return (
-                <button
-                  key={role}
-                  type="button"
-                  disabled={isLoggingIn || isCurrent}
-                  onClick={() => void handleQuickDemoRoleLogin(role)}
-                  className={`px-2.5 py-1 rounded-md font-semibold border transition-colors cursor-pointer ${
-                    isCurrent
-                      ? "bg-gold text-navy border-gold"
-                      : "bg-navy-deep text-ivory/80 border-ivory/20 hover:border-gold hover:text-gold"
-                  }`}
-                >
-                  {role}
-                </button>
-              );
-            })}
-          </div>
         </div>
       </header>
 
-      {/* 6 Separate Role-Based Panels Switcher */}
+      {/* Clean 4-Panel Switcher */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-5 no-print">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <button
             type="button"
             onClick={() => handlePanelSelect("super_admin")}
-            className={`text-left rounded-xl p-3 border transition-colors ${
+            className={`text-left rounded-xl p-3.5 border transition-colors cursor-pointer ${
               activePanel === "super_admin"
-                ? "bg-navy text-ivory border-gold"
+                ? "bg-navy text-ivory border-gold shadow-sm"
                 : "bg-ivory text-navy border-navy/15 hover:border-navy/40"
             }`}
           >
             <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
-              <span className={activePanel === "super_admin" ? "text-gold" : "text-gold-deep"}>01. Panel</span>
+              <span className={activePanel === "super_admin" ? "text-gold" : "text-gold-deep"}>
+                01. Super Admin
+              </span>
               <ShieldCheck className="w-3.5 h-3.5" />
             </div>
             <p className="text-xs font-bold mt-1">Super Admin Panel</p>
@@ -1487,15 +1554,15 @@ export default function AdminPortalPage() {
           <button
             type="button"
             onClick={() => handlePanelSelect("association_management")}
-            className={`text-left rounded-xl p-3 border transition-colors ${
+            className={`text-left rounded-xl p-3.5 border transition-colors cursor-pointer ${
               activePanel === "association_management"
-                ? "bg-navy text-ivory border-gold"
+                ? "bg-navy text-ivory border-gold shadow-sm"
                 : "bg-ivory text-navy border-navy/15 hover:border-navy/40"
             }`}
           >
             <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
               <span className={activePanel === "association_management" ? "text-gold" : "text-gold-deep"}>
-                02. Panel
+                02. Association Management
               </span>
               <Users className="w-3.5 h-3.5" />
             </div>
@@ -1509,41 +1576,19 @@ export default function AdminPortalPage() {
             </p>
           </button>
 
-          <Link
-            href="/portal/member"
-            className="text-left rounded-xl p-3 border bg-ivory text-navy border-navy/15 hover:border-gold transition-colors block"
-          >
-            <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-gold-deep">
-              <span>03. Portal Link</span>
-              <ArrowUpRight className="w-3.5 h-3.5" />
-            </div>
-            <p className="text-xs font-bold mt-1">Alumni / Member Panel</p>
-            <p className="text-[11px] mt-0.5 text-navy/65">Open Digital ID &amp; Profile</p>
-          </Link>
-
-          <Link
-            href="/portal/member?panel=student"
-            className="text-left rounded-xl p-3 border bg-ivory text-navy border-navy/15 hover:border-gold transition-colors block"
-          >
-            <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-gold-deep">
-              <span>04. Portal Link</span>
-              <GraduationCap className="w-3.5 h-3.5" />
-            </div>
-            <p className="text-xs font-bold mt-1">Student Panel</p>
-            <p className="text-[11px] mt-0.5 text-navy/65">Scholarships &amp; Mentors</p>
-          </Link>
-
           <button
             type="button"
             onClick={() => handlePanelSelect("finance_treasurer")}
-            className={`text-left rounded-xl p-3 border transition-colors ${
+            className={`text-left rounded-xl p-3.5 border transition-colors cursor-pointer ${
               activePanel === "finance_treasurer"
-                ? "bg-navy text-ivory border-gold"
+                ? "bg-navy text-ivory border-gold shadow-sm"
                 : "bg-ivory text-navy border-navy/15 hover:border-navy/40"
             }`}
           >
             <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
-              <span className={activePanel === "finance_treasurer" ? "text-gold" : "text-gold-deep"}>05. Panel</span>
+              <span className={activePanel === "finance_treasurer" ? "text-gold" : "text-gold-deep"}>
+                05. Finance / Treasurer
+              </span>
               <Wallet className="w-3.5 h-3.5" />
             </div>
             <p className="text-xs font-bold mt-1">Finance / Treasurer</p>
@@ -1555,14 +1600,16 @@ export default function AdminPortalPage() {
           <button
             type="button"
             onClick={() => handlePanelSelect("content_management")}
-            className={`text-left rounded-xl p-3 border transition-colors ${
+            className={`text-left rounded-xl p-3.5 border transition-colors cursor-pointer ${
               activePanel === "content_management"
-                ? "bg-navy text-ivory border-gold"
+                ? "bg-navy text-ivory border-gold shadow-sm"
                 : "bg-ivory text-navy border-navy/15 hover:border-navy/40"
             }`}
           >
             <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
-              <span className={activePanel === "content_management" ? "text-gold" : "text-gold-deep"}>06. Panel</span>
+              <span className={activePanel === "content_management" ? "text-gold" : "text-gold-deep"}>
+                06. Content Management
+              </span>
               <Newspaper className="w-3.5 h-3.5" />
             </div>
             <p className="text-xs font-bold mt-1">Content Management</p>
@@ -1940,6 +1987,86 @@ export default function AdminPortalPage() {
                   </div>
                 </div>
 
+                {/* Action Needed: Pending Approvals Quick-Review Card */}
+                {pendingMembers.length > 0 && (
+                  <div className="bg-ivory border-2 border-gold/70 rounded-xl overflow-hidden shadow-sm">
+                    <div className="bg-navy text-ivory px-4 py-3 flex flex-wrap items-center justify-between gap-2 border-b border-gold/40">
+                      <div className="flex items-center gap-2">
+                        <AlertTriangle className="w-4 h-4 text-gold shrink-0" />
+                        <h2 className="text-xs sm:text-sm font-bold text-ivory">
+                          Action Needed: Pending Approvals ({pendingMembers.length})
+                        </h2>
+                      </div>
+                      <span className="text-[11px] text-ivory/80">
+                        Verify department, batch &amp; email before issuing Digital ID
+                      </span>
+                    </div>
+                    <div className="divide-y divide-navy/10">
+                      {pendingMembers.map((pm) => (
+                        <div
+                          key={pm.id}
+                          className="px-4 py-3 flex flex-col md:flex-row md:items-center md:justify-between gap-3 bg-gold/5 hover:bg-gold/10 transition-colors"
+                        >
+                          <div className="space-y-0.5 text-xs">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-bold text-navy">{pm.fullName}</span>
+                              <span className="px-1.5 py-0.5 rounded bg-ivory-soft border border-navy/20 text-[10px] font-semibold text-navy">
+                                {pm.id}
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded bg-gold/20 border border-gold/50 text-[10px] font-bold text-navy">
+                                {pm.category}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-navy/80">
+                              <strong>{pm.department}</strong> ({pm.degree}) · Batch {pm.admissionYear}–
+                              {pm.passingYear || pm.batchYear} · {pm.city}, {pm.state}
+                            </div>
+                            <div className="text-[11px] text-navy/70">
+                              {pm.email || "No email"} · {pm.phone || "No phone"}
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setViewMemberId(pm.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-navy/25 bg-ivory text-[11px] font-semibold text-navy hover:bg-ivory-soft transition-colors cursor-pointer"
+                            >
+                              <Eye className="w-3 h-3" />
+                              Review
+                            </button>
+
+                            {rolePerms.crmCanApprove && (
+                              <button
+                                type="button"
+                                disabled={busyKey === `lifecycle-${pm.id}-approve`}
+                                onClick={() => handleLifecycleAction(pm, "approve")}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-navy text-ivory text-[11px] font-bold hover:bg-navy-deep disabled:opacity-50 transition-colors cursor-pointer"
+                              >
+                                <Check className="w-3.5 h-3.5 text-gold" />
+                                Approve
+                              </button>
+                            )}
+
+                            {rolePerms.crmCanReject && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRejectTarget(pm);
+                                  setRejectReason("");
+                                }}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-gold bg-gold/15 text-navy text-[11px] font-semibold hover:bg-gold/30 transition-colors cursor-pointer"
+                              >
+                                Reject
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {/* Members Compact Data Table */}
                 {filteredMembers.length === 0 ? (
                   <EmptyState
@@ -1971,7 +2098,14 @@ export default function AdminPortalPage() {
                             return (
                               <tr key={member.id} className="hover:bg-ivory-soft/60 transition-colors">
                                 <td className="py-2.5 px-3 align-top">
-                                  <div className="font-bold text-navy">{member.fullName}</div>
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="font-bold text-navy">{member.fullName}</span>
+                                    {member.assignedAdminRole && (
+                                      <span className="px-1.5 py-0.5 rounded bg-navy text-gold border border-gold/60 text-[10px] font-bold">
+                                        {member.assignedAdminRole}
+                                      </span>
+                                    )}
+                                  </div>
                                   <div className="text-[11px] text-navy/65">
                                     {member.id} · {member.category}
                                   </div>
@@ -3344,6 +3478,11 @@ export default function AdminPortalPage() {
                 <span className="px-2.5 py-0.5 rounded bg-ivory-soft border border-navy/20 font-semibold text-navy">
                   Profile: {viewedMember.profileCompletion}%
                 </span>
+                {viewedMember.assignedAdminRole && (
+                  <span className="px-2.5 py-0.5 rounded bg-navy text-gold border border-gold font-bold">
+                    Admin Role: {viewedMember.assignedAdminRole}
+                  </span>
+                )}
                 {viewedMember.isMentor && (
                   <span className="px-2.5 py-0.5 rounded bg-ivory-soft border border-navy/20 font-semibold text-navy">
                     Active Mentor
@@ -3359,6 +3498,52 @@ export default function AdminPortalPage() {
               {viewedMember.rejectionReason && (
                 <div className="bg-ivory-soft border border-navy/25 rounded-lg p-3 text-navy">
                   <strong>Rejection Reason:</strong> {viewedMember.rejectionReason}
+                </div>
+              )}
+
+              {activeRole === "Super Admin" && (
+                <div className="bg-gold/10 border border-gold/60 rounded-xl p-3.5 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-navy flex items-center gap-1.5">
+                      <ShieldCheck className="w-3.5 h-3.5 text-gold-deep" />
+                      Committee / Admin Role Assignment (Google OAuth)
+                    </span>
+                    {viewedMember.assignedAdminRole && (
+                      <span className="text-[10px] font-bold text-gold-deep">
+                        Currently: {viewedMember.assignedAdminRole}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <select
+                      aria-label="Assign Admin Role"
+                      value={viewRoleDraft}
+                      onChange={(e) => setViewRoleDraft(e.target.value)}
+                      className="flex-1 px-2.5 py-1.5 rounded-lg border border-navy/25 bg-ivory text-xs font-semibold text-navy focus:outline-none focus:border-gold"
+                    >
+                      <option value="">None (Regular Member)</option>
+                      {allRoles.map((role) => (
+                        <option key={role} value={role}>
+                          {role}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={
+                        busyKey === `view-role-${viewedMember.id}` ||
+                        viewRoleDraft === (viewedMember.assignedAdminRole || "")
+                      }
+                      onClick={() => void handleSaveViewModalRole()}
+                      className="px-3.5 py-1.5 rounded-lg bg-navy text-ivory text-xs font-semibold hover:bg-navy-deep disabled:opacity-45 transition-colors cursor-pointer"
+                    >
+                      {busyKey === `view-role-${viewedMember.id}` ? "Saving..." : "Save Role"}
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-navy/75">
+                    Authorizes this member&apos;s Google Gmail ({viewedMember.email || "no email set"}) to sign in to
+                    the Admin ERP when status is Approved.
+                  </p>
                 </div>
               )}
 
@@ -3669,6 +3854,30 @@ export default function AdminPortalPage() {
                     <option value="Approved">Approved</option>
                     <option value="Pending">Pending</option>
                   </select>
+                </div>
+              )}
+
+              {editMemberId && activeRole === "Super Admin" && (
+                <div className="sm:col-span-2 lg:col-span-3 bg-gold/10 border border-gold/60 rounded-xl p-3">
+                  <label className="block text-[10px] font-bold uppercase text-navy mb-1">
+                    Committee / Admin Role Assignment (Google OAuth Access)
+                  </label>
+                  <select
+                    value={memberForm.assignedAdminRole}
+                    onChange={(e) => setMemberForm((f) => ({ ...f, assignedAdminRole: e.target.value }))}
+                    className="w-full px-2.5 py-1.5 bg-ivory border border-navy/25 rounded-lg text-navy font-semibold"
+                  >
+                    <option value="">None (Regular Member)</option>
+                    {allRoles.map((role) => (
+                      <option key={role} value={role}>
+                        {role}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[11px] text-navy/75 mt-1">
+                    Assigning a role authorizes this Approved member&apos;s Gmail to sign in to the Admin ERP via Google
+                    OAuth.
+                  </p>
                 </div>
               )}
 
