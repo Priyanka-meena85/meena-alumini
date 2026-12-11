@@ -73,7 +73,7 @@ export const UI_COPY: Record<
       welfare: "Welfare",
       community: "Community",
       opportunities: "Careers & Events",
-      donate: "Transparency & Donate",
+      donate: "Donate & Audit",
       memberPortal: "Member & Student Portal",
       adminErp: "Admin ERP",
     },

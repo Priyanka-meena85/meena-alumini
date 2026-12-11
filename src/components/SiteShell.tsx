@@ -99,17 +99,17 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
       {/* Main Sticky Navigation */}
       <header className="no-print sticky top-0 z-40 bg-ivory/95 backdrop-blur-md shadow-[0_2px_16px_rgba(11,50,112,0.08)]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
-          <div className="flex items-center justify-between h-[72px] gap-3">
+          <div className="flex items-center justify-between h-[72px] gap-2 xl:gap-3">
             {/* Brand Emblem */}
-            <Link href="/" className="flex items-center gap-2 sm:gap-2.5 min-w-0 group">
-              <EcaLogo size={42} className="sm:w-[46px] sm:h-[46px] transition-transform group-hover:scale-105" />
-              <div className="leading-tight min-w-0">
-                <span className="block font-editorial font-extrabold text-sm sm:text-base xl:text-lg text-navy tracking-tight truncate">
-                  ECA MEENA
+            <Link href="/" className="flex items-center gap-2 sm:gap-2.5 shrink-0 group">
+              <EcaLogo size={42} className="sm:w-[46px] sm:h-[46px] shrink-0 transition-transform group-hover:scale-105" />
+              <div className="leading-tight whitespace-nowrap">
+                <span className="block font-editorial font-extrabold text-sm sm:text-base xl:text-lg text-navy tracking-tight">
+                  ECA WELFARE
                 </span>
                 <span className="block h-[2px] w-full rounded-full bg-gold my-0.5" />
-                <span className="block text-[9px] sm:text-[9.5px] uppercase tracking-[0.1em] text-gold-deep font-bold truncate">
-                  Educational &amp; Welfare Association
+                <span className="block text-[9px] sm:text-[9.5px] uppercase tracking-[0.09em] text-gold-deep font-bold">
+                  GT ECA Meena Assoc.
                 </span>
               </div>
             </Link>
@@ -117,7 +117,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
             {/* Desktop Public Links */}
             <nav
               aria-label="Primary navigation"
-              className="hidden lg:flex items-center gap-0.5 xl:gap-1 bg-ivory-soft/90 border border-navy/10 rounded-xl p-1"
+              className="hidden lg:flex items-center gap-0.5 bg-ivory-soft/90 border border-navy/10 rounded-xl p-1"
             >
               {publicLinks.map((item) => {
                 const active = isActive(item.href);
@@ -125,7 +125,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`px-2.5 xl:px-3 py-1.5 rounded-lg text-[13px] font-medium whitespace-nowrap transition-all ${
+                    className={`px-2 xl:px-2.5 py-1.5 rounded-lg text-[12px] xl:text-[13px] font-medium whitespace-nowrap transition-all ${
                       active
                         ? "bg-navy text-ivory shadow-sm"
                         : "text-navy/80 hover:text-navy hover:bg-navy/5"
@@ -138,7 +138,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
             </nav>
 
             {/* Right Experience Switcher Buttons (also visible on iPad portrait md+) */}
-            <div className="hidden md:flex items-center gap-2 shrink-0 ml-auto lg:ml-0">
+            <div className="hidden md:flex items-center gap-1.5 xl:gap-2 shrink-0 ml-auto lg:ml-0">
               <button
                 type="button"
                 onClick={() => setSearchOpen(true)}
@@ -147,19 +147,18 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
                 className="inline-flex items-center justify-center gap-1.5 h-9 px-2.5 rounded-lg text-xs font-semibold border border-navy/20 text-navy hover:border-gold hover:bg-gold/10 transition-colors cursor-pointer"
               >
                 <Search className="w-3.5 h-3.5 text-gold-deep" />
-                <span className="hidden xl:inline text-[11px] text-navy/70">⌘K</span>
+                <span className="hidden 2xl:inline text-[11px] text-navy/70">⌘K</span>
               </button>
               <Link
                 href="/portal/member"
-                className={`inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg text-xs font-semibold border whitespace-nowrap transition-colors ${
+                className={`inline-flex items-center justify-center gap-1.5 h-9 px-2.5 xl:px-3 rounded-lg text-xs font-semibold border whitespace-nowrap transition-colors ${
                   pathname.startsWith("/portal/member")
                     ? "bg-gold text-navy border-gold shadow-sm"
                     : "border-navy/25 text-navy hover:border-gold hover:bg-gold/15"
                 }`}
               >
                 <UserCheck className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden xl:inline">{t.nav.memberPortal}</span>
-                <span className="xl:hidden">Member Portal</span>
+                <span>Member Portal</span>
                 {session?.kind === "member" && (
                   <span className="w-1.5 h-1.5 rounded-full bg-gold" title="Verified Member Session" />
                 )}
