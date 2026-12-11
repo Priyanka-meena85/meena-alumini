@@ -31,15 +31,17 @@ import { QrCodeMatrix } from "@/components/QrCodeMatrix";
 import { EcaLogo } from "@/components/EcaLogo";
 import { Tilt3DCard } from "@/components/Tilt3DCard";
 import { FaqCategory, HOME_FAQS } from "@/lib/home-faqs";
+import type { PlatformDatabase } from "@/lib/types";
 
 type PillarKey = "education" | "welfare" | "careers";
 type ProgramTab = "scholarships" | "events";
 type LeaderKey = "president" | "secretary";
 type RecognitionTab = "pitches" | "achievements" | "mentors" | "ventures";
 
-export function HomeClient() {
+export function HomeClient({ initialDb }: { initialDb?: PlatformDatabase }) {
   const router = useRouter();
-  const { db, language } = usePlatform();
+  const { db: liveDb, isLoaded, language } = usePlatform();
+  const db = isLoaded ? liveDb : initialDb ?? liveDb;
   const t = UI_COPY[language];
 
   const [isCardFlipped, setIsCardFlipped] = useState(false);

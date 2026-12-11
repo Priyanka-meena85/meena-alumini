@@ -24,6 +24,7 @@ import {
 import { usePlatform } from "@/components/PlatformContext";
 import { CommunityPitchFeed } from "@/components/CommunityPitchFeed";
 import { ChaptersAndLeaderboard } from "@/components/ChaptersAndLeaderboard";
+import { UI_COPY } from "@/lib/i18n";
 import { MemberProfessionGroup, MentorProfile } from "@/lib/types";
 
 const PROFESSION_GROUPS: Array<"All" | MemberProfessionGroup> = [
@@ -66,7 +67,8 @@ const MSME_HIGHLIGHTS = [
 ];
 
 export default function CommunityPage() {
-  const { db, activeMemberId, mutatePlatform, notify } = usePlatform();
+  const { db, activeMemberId, language, mutatePlatform, notify } = usePlatform();
+  const ct = UI_COPY[language].pages.community;
 
   const activeMember = useMemo(
     () => db.members.find((m) => m.id === activeMemberId),
@@ -235,13 +237,13 @@ export default function CommunityPage() {
             <div className="max-w-2xl">
               <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full badge-gold-on-navy text-[11px] font-bold uppercase tracking-[0.16em]">
                 <Users className="w-3.5 h-3.5 text-gold" />
-                SANGAM—2026 Alumni &amp; Student Network
+                {ct.badge}
               </span>
               <h1 className="font-editorial text-3xl sm:text-5xl font-bold mt-3 leading-tight">
-                Directory, Mentors &amp; Ventures
+                {ct.headline}
               </h1>
               <p className="text-sm sm:text-base text-ivory/80 mt-2.5">
-                Connect across Batches 1998–2025, update your profile anytime, or book 1-on-1 mentorship.
+                {ct.subtext}
               </p>
             </div>
 
@@ -263,13 +265,13 @@ export default function CommunityPage() {
 
           <div className="mt-8 flex flex-wrap gap-3">
             <a href="#pitches" className="btn-gold px-4 py-2 rounded-md text-xs inline-flex items-center gap-1.5">
-              Pitch Feed &amp; Startups
+              {ct.ctaPitches}
             </a>
             <a href="#directory" className="btn-outline-ivory px-4 py-2 rounded-md text-xs inline-flex items-center gap-1.5">
-              Member Directory
+              {ct.ctaDirectory}
             </a>
             <a href="#mentorship" className="btn-outline-ivory px-4 py-2 rounded-md text-xs inline-flex items-center gap-1.5">
-              1-on-1 Mentorship
+              {ct.ctaMentors}
             </a>
             <a href="#startups" className="btn-outline-ivory px-4 py-2 rounded-md text-xs inline-flex items-center gap-1.5">
               Startup & MSME Showcase
@@ -473,10 +475,27 @@ export default function CommunityPage() {
                       )}
                     </div>
 
-                    <h3 className="font-editorial text-xl font-bold text-navy mt-3">{member.fullName}</h3>
-                    <p className="text-xs font-semibold text-gold-deep mt-0.5">
-                      {member.designation} · {member.organization}
-                    </p>
+                    <div className="flex items-center gap-3 mt-3">
+                      {member.avatarDataUrl ? (
+                        <img
+                          src={member.avatarDataUrl}
+                          alt={member.fullName}
+                          className="w-11 h-11 rounded-xl object-cover border border-gold shrink-0"
+                        />
+                      ) : (
+                        <div className="w-10 h-10 rounded-xl bg-navy/8 border border-navy/15 text-navy font-editorial font-bold text-sm flex items-center justify-center shrink-0">
+                          {member.fullName.charAt(0).toUpperCase()}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <h3 className="font-editorial text-xl font-bold text-navy leading-snug truncate">
+                          {member.fullName}
+                        </h3>
+                        <p className="text-xs font-semibold text-gold-deep mt-0.5 truncate">
+                          {member.designation} · {member.organization}
+                        </p>
+                      </div>
+                    </div>
 
                     <div className="mt-3 space-y-1.5 text-xs text-navy/75">
                       <p className="flex items-center gap-2">

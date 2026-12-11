@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { usePlatform } from "@/components/PlatformContext";
 import { QrCodeMatrix } from "@/components/QrCodeMatrix";
+import { CampusGallery } from "@/components/CampusGallery";
 import { AssociationEvent, EventRegistration, JobOpportunity, NewsAchievement } from "@/lib/types";
 
 const JOB_TYPES: Array<"All" | JobOpportunity["type"]> = [
@@ -634,15 +635,21 @@ export default function OpportunitiesPage() {
                     </div>
                   </div>
 
-                  <div className="mt-5 pt-4 border-t border-navy/10">
+                  <div className="mt-5 pt-4 border-t border-navy/10 flex flex-col sm:flex-row gap-2">
                     <button
                       type="button"
                       onClick={() => openEventModal(ev)}
-                      className="w-full btn-navy py-2.5 px-4 rounded-md text-xs inline-flex items-center justify-center gap-2 cursor-pointer"
+                      className="flex-1 btn-navy py-2.5 px-4 rounded-md text-xs inline-flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <QrCode className="w-4 h-4 text-gold" />
-                      {alreadyRegistered ? "Register Another Seat / Get Pass" : "Register & Get QR Pass"}
+                      {alreadyRegistered ? "Register Another Seat" : "Register & Get QR Pass"}
                     </button>
+                    <Link
+                      href={`/events/${encodeURIComponent(ev.id)}`}
+                      className="btn-outline-navy py-2.5 px-3.5 rounded-md text-xs inline-flex items-center justify-center gap-1 whitespace-nowrap"
+                    >
+                      Details <ArrowRight className="w-3.5 h-3.5" />
+                    </Link>
                   </div>
                 </div>
               );
@@ -858,6 +865,10 @@ export default function OpportunitiesPage() {
             </div>
           </div>
         </div>
+      </section>
+
+      <section id="gallery" className="max-w-7xl mx-auto px-4 sm:px-6 pb-14">
+        <CampusGallery />
       </section>
 
       {/* Event Registration Modal */}

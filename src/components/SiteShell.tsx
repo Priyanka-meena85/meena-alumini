@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -16,16 +16,30 @@ import {
   Award,
   HeartHandshake,
   Landmark,
+  Search,
 } from "lucide-react";
 import { usePlatform } from "./PlatformContext";
 import { UI_COPY } from "@/lib/i18n";
 import { EcaLogo } from "./EcaLogo";
+import { GlobalSearchModal } from "./GlobalSearchModal";
 
 export function SiteShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { language, setLanguage, session } = usePlatform();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const t = UI_COPY[language];
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const publicLinks = [
     { href: "/", label: t.nav.home },
@@ -125,6 +139,16 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
 
             {/* Right Experience Switcher Buttons (also visible on iPad portrait md+) */}
             <div className="hidden md:flex items-center gap-2 shrink-0 ml-auto lg:ml-0">
+              <button
+                type="button"
+                onClick={() => setSearchOpen(true)}
+                aria-label="Search scholarships, members, events, chapters (Ctrl+K)"
+                title="Quick Search (Ctrl+K)"
+                className="inline-flex items-center justify-center gap-1.5 h-9 px-2.5 rounded-lg text-xs font-semibold border border-navy/20 text-navy hover:border-gold hover:bg-gold/10 transition-colors cursor-pointer"
+              >
+                <Search className="w-3.5 h-3.5 text-gold-deep" />
+                <span className="hidden xl:inline text-[11px] text-navy/70">⌘K</span>
+              </button>
               <Link
                 href="/portal/member"
                 className={`inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg text-xs font-semibold border whitespace-nowrap transition-colors ${
@@ -156,16 +180,26 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
               </Link>
             </div>
 
-            {/* Mobile Hamburger */}
-            <button
-              type="button"
-              onClick={() => setMobileOpen((o) => !o)}
-              className="lg:hidden p-2.5 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg border border-navy/20 text-navy hover:bg-navy/5 cursor-pointer shrink-0"
-              aria-label="Toggle navigation menu"
-              aria-expanded={mobileOpen}
-            >
-              {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-            </button>
+            {/* Mobile Search + Hamburger */}
+            <div className="lg:hidden flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setSearchOpen(true)}
+                className="md:hidden p-2.5 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg border border-navy/20 text-navy hover:bg-navy/5 cursor-pointer shrink-0"
+                aria-label="Open platform search"
+              >
+                <Search className="w-4 h-4 text-gold-deep" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileOpen((o) => !o)}
+                className="p-2.5 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg border border-navy/20 text-navy hover:bg-navy/5 cursor-pointer shrink-0"
+                aria-label="Toggle navigation menu"
+                aria-expanded={mobileOpen}
+              >
+                {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -398,6 +432,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
           <span>Donate</span>
         </Link>
       </nav>
+      <GlobalSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
     </div>
   );
 }

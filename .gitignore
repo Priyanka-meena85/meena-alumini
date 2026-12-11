@@ -7,8 +7,9 @@
 /.next/
 /out/
 
-# Runtime local JSON database
+# Runtime local JSON database & private uploads
 /data/platform-db.json
+/data/uploads/
 
 # TypeScript incremental cache
 tsconfig.tsbuildinfo

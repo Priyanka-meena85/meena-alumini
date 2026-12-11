@@ -95,20 +95,27 @@ function writeLocalSnapshot(nextDb: PlatformDatabase): void {
   }
 }
 
-export function PlatformProvider({ children }: { children: React.ReactNode }) {
-  const [db, setDb] = useState<PlatformDatabase>(SEED_DATABASE);
-  const [isLoaded, setIsLoaded] = useState(false);
+export function PlatformProvider({
+  children,
+  initialDb,
+}: {
+  children: React.ReactNode;
+  initialDb?: PlatformDatabase;
+}) {
+  const seedOrInitial = initialDb ?? SEED_DATABASE;
+  const [db, setDb] = useState<PlatformDatabase>(seedOrInitial);
+  const [isLoaded, setIsLoaded] = useState(Boolean(initialDb));
   const [session, setSession] = useState<ClientSession>(null);
   const [sessionLoaded, setSessionLoaded] = useState(false);
   const [language, setLanguage] = useState<Language>("en");
   const [activeMemberId, setActiveMemberId] = useState<string>(
-    SEED_DATABASE.members.find((m) => m.id === "SGM-2022-0449")?.id ??
-      SEED_DATABASE.members[0]?.id ??
+    seedOrInitial.members.find((m) => m.id === "SGM-2022-0449")?.id ??
+      seedOrInitial.members[0]?.id ??
       "SGM-1998-0001"
   );
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
-  const dbRef = useRef<PlatformDatabase>(SEED_DATABASE);
+  const dbRef = useRef<PlatformDatabase>(seedOrInitial);
   const storageModeRef = useRef<StorageMode>("file");
   const hasMutatedLocalRef = useRef(false);
 

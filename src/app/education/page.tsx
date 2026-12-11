@@ -190,7 +190,7 @@ function formatInr(amount: number): string {
 }
 
 export default function EducationPage() {
-  const { db, language, activeMemberId, mutatePlatform, notify } = usePlatform();
+  const { db, language, session, activeMemberId, mutatePlatform, notify } = usePlatform();
 
   // Smart Scholarship Eligibility Finder State
   const [finderPercentage, setFinderPercentage] = useState<string>("76");
@@ -209,6 +209,8 @@ export default function EducationPage() {
   const [appIncome, setAppIncome] = useState<string>("280000");
   const [statement, setStatement] = useState<string>("");
   const [selectedDocNames, setSelectedDocNames] = useState<string[]>([]);
+  const [selectedDocUrls, setSelectedDocUrls] = useState<string[]>([]);
+  const [uploadingDocs, setUploadingDocs] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [submittedReceipt, setSubmittedReceipt] = useState<ScholarshipApplication | null>(null);
@@ -324,6 +326,7 @@ export default function EducationPage() {
       familyIncomeInr: inc,
       statement: statement.trim(),
       documentsUploaded: selectedDocNames.length > 0 ? selectedDocNames : undefined,
+      documentUrls: selectedDocUrls.length > 0 ? selectedDocUrls : undefined,
     });
     setSubmitting(false);
 
@@ -337,6 +340,7 @@ export default function EducationPage() {
       setSubmittedReceipt(app);
       setStatement("");
       setSelectedDocNames([]);
+      setSelectedDocUrls([]);
       notify(`Scholarship application submitted · Receipt ${app.receiptCode}`);
     }
   };
@@ -705,16 +709,24 @@ export default function EducationPage() {
                       Deadline: <strong className="text-navy">{sch.deadline}</strong>
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => openApplyModal(sch.id, true)}
-                    className={`px-5 py-2.5 rounded-lg text-sm inline-flex items-center gap-2 cursor-pointer ${
-                      matched ? "btn-gold" : "btn-navy"
-                    }`}
-                  >
-                    Apply Online
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href={`/scholarships/${encodeURIComponent(sch.id)}`}
+                      className="btn-outline-navy px-3.5 py-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5"
+                    >
+                      Details
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => openApplyModal(sch.id, true)}
+                      className={`px-5 py-2.5 rounded-lg text-sm inline-flex items-center gap-2 cursor-pointer ${
+                        matched ? "btn-gold" : "btn-navy"
+                      }`}
+                    >
+                      Apply Online
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
               </article>
             );
@@ -1280,19 +1292,47 @@ export default function EducationPage() {
                     type="file"
                     multiple
                     accept=".pdf,.jpg,.jpeg,.png"
-                    onChange={(e) => {
+                    onChange={async (e) => {
                       const files = Array.from(e.target.files || []);
                       const valid = files.filter((f) => f.size <= 5 * 1024 * 1024).slice(0, 6);
                       if (valid.length < files.length) {
                         notify("Files over 5 MB were skipped.");
                       }
                       setSelectedDocNames(valid.map((f) => `${f.name} (${Math.max(1, Math.round(f.size / 1024))} KB)`));
+                      if (!session || valid.length === 0) {
+                        setSelectedDocUrls([]);
+                        return;
+                      }
+                      setUploadingDocs(true);
+                      const uploadedUrls: string[] = [];
+                      for (const file of valid) {
+                        try {
+                          const fd = new FormData();
+                          fd.append("file", file);
+                          const upRes = await fetch("/api/upload", { method: "POST", body: fd });
+                          if (upRes.ok) {
+                            const upData = (await upRes.json()) as { url?: string };
+                            if (upData.url) uploadedUrls.push(upData.url);
+                          }
+                        } catch {
+                          // graceful fallback to filename log
+                        }
+                      }
+                      setSelectedDocUrls(uploadedUrls);
+                      setUploadingDocs(false);
+                      if (uploadedUrls.length > 0) {
+                        notify(`Uploaded ${uploadedUrls.length} document(s) securely.`);
+                      }
                     }}
                     className="block w-full text-xs text-navy file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-navy/25 file:text-xs file:font-semibold file:bg-ivory file:text-navy hover:file:bg-gold/20 cursor-pointer"
                   />
+                  {uploadingDocs && (
+                    <p className="text-[11px] font-semibold text-navy">Uploading documents securely...</p>
+                  )}
                   {selectedDocNames.length > 0 && (
                     <p className="text-[11px] font-semibold text-gold-deep">
                       Selected ({selectedDocNames.length}): {selectedDocNames.join(" · ")}
+                      {selectedDocUrls.length > 0 ? ` · ${selectedDocUrls.length} stored securely` : ""}
                     </p>
                   )}
                 </div>

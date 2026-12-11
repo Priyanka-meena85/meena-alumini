@@ -19,6 +19,7 @@ import {
 import { usePlatform } from "@/components/PlatformContext";
 import { QrCodeMatrix } from "@/components/QrCodeMatrix";
 import { ChaptersAndLeaderboard } from "@/components/ChaptersAndLeaderboard";
+import { UI_COPY } from "@/lib/i18n";
 import { DonationRecord } from "@/lib/types";
 
 const FUNDS: DonationRecord["fund"][] = [
@@ -46,7 +47,8 @@ function formatInr(amount: number): string {
 }
 
 export default function DonatePage() {
-  const { db, activeMemberId, mutatePlatform, notify } = usePlatform();
+  const { db, activeMemberId, language, mutatePlatform, notify } = usePlatform();
+  const dt = UI_COPY[language].pages.donate;
 
   const activeMember = useMemo(
     () => db.members.find((m) => m.id === activeMemberId),
@@ -112,13 +114,93 @@ export default function DonatePage() {
     setFormError(null);
     setIsSubmitting(true);
 
+    let verifiedPurposeNote = purposeNote.trim() || "Community Education & Welfare Contribution";
+
+    if (paymentMode === "Card / Razorpay") {
+      try {
+        const orderRes = await fetch("/api/payments/razorpay", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            amountInr: cleanAmount,
+            fund: selectedFund,
+            donorName: effectiveDonorName,
+          }),
+        });
+        const orderJson = (await orderRes.json()) as {
+          configured?: boolean;
+          keyId?: string;
+          order?: { id: string; amount: number; currency: string };
+          error?: string;
+        };
+
+        if (orderJson.configured && orderJson.keyId && orderJson.order) {
+          await new Promise<void>((resolve, reject) => {
+            const win = window as unknown as {
+              Razorpay?: new (opts: Record<string, unknown>) => { open: () => void };
+            };
+            const launch = () => {
+              if (!win.Razorpay) {
+                reject(new Error("Razorpay checkout script unavailable."));
+                return;
+              }
+              const rzp = new win.Razorpay({
+                key: orderJson.keyId,
+                amount: orderJson.order!.amount,
+                currency: orderJson.order!.currency,
+                name: "GT ECA Meena Association",
+                description: selectedFund,
+                order_id: orderJson.order!.id,
+                theme: { color: "#142157" },
+                handler: async (resp: {
+                  razorpay_order_id: string;
+                  razorpay_payment_id: string;
+                  razorpay_signature: string;
+                }) => {
+                  const verifyRes = await fetch("/api/payments/razorpay", {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(resp),
+                  });
+                  if (!verifyRes.ok) {
+                    reject(new Error("Payment signature verification failed."));
+                    return;
+                  }
+                  verifiedPurposeNote = `${verifiedPurposeNote} (Razorpay Ref: ${resp.razorpay_payment_id})`;
+                  resolve();
+                },
+                modal: {
+                  ondismiss: () => reject(new Error("Payment checkout dismissed.")),
+                },
+              });
+              rzp.open();
+            };
+
+            if (win.Razorpay) {
+              launch();
+            } else {
+              const s = document.createElement("script");
+              s.src = "https://checkout.razorpay.com/v1/checkout.js";
+              s.onload = launch;
+              s.onerror = () => reject(new Error("Failed to load Razorpay gateway."));
+              document.body.appendChild(s);
+            }
+          });
+        }
+      } catch (err) {
+        setIsSubmitting(false);
+        setFormError(err instanceof Error ? err.message : "Payment could not be verified.");
+        return;
+      }
+    }
+
     const res = await mutatePlatform("create_donation", {
       donorName: effectiveDonorName,
       isAnonymous,
       fund: selectedFund,
       amountInr: cleanAmount,
       paymentMode,
-      purposeNote: purposeNote.trim() || "Community Education & Welfare Contribution",
+      purposeNote: verifiedPurposeNote,
     });
 
     setIsSubmitting(false);
@@ -142,13 +224,13 @@ export default function DonatePage() {
             <div className="max-w-2xl">
               <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full badge-gold-on-navy text-[11px] font-bold uppercase tracking-[0.16em]">
                 <HeartHandshake className="w-3.5 h-3.5 text-gold" />
-                Transparent Corpus &amp; Audit
+                {dt.badge}
               </span>
               <h1 className="font-editorial text-3xl sm:text-5xl font-bold mt-3 leading-tight">
-                Contribute &amp; Track Welfare Funds
+                {dt.headline}
               </h1>
               <p className="text-sm sm:text-base text-ivory/80 mt-2.5">
-                Support merit scholarships and emergency aid with verifiable QR receipts and public audits.
+                {dt.subtext}
               </p>
             </div>
 
@@ -273,7 +355,7 @@ export default function DonatePage() {
                   Online Contribution Desk
                 </span>
                 <h2 className="font-editorial text-2xl sm:text-3xl font-bold text-navy mt-1">
-                  Make a Verified Contribution
+                  {dt.formHeading}
                 </h2>
               </div>
 

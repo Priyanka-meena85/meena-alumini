@@ -1,9 +1,13 @@
 import React from "react";
 import type { Metadata } from "next";
 import { HomeClient } from "@/components/HomeClient";
-import { HOME_FAQS } from "@/lib/home-faqs";
 import { JsonLd } from "@/components/JsonLd";
+import { HOME_FAQS } from "@/lib/home-faqs";
 import { buildPageMetadata, getSiteUrl, SITE_NAME } from "@/lib/seo";
+import { readDatabase } from "@/lib/store";
+import { sanitizeDatabaseForViewer } from "@/lib/sanitize";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = buildPageMetadata({
   title: "One Association · One Digital Platform",
@@ -17,8 +21,10 @@ export const metadata: Metadata = buildPageMetadata({
   ],
 });
 
-export default function HomePage() {
+export default async function HomePage() {
   const baseUrl = getSiteUrl();
+  const rawDb = await readDatabase();
+  const publicDb = sanitizeDatabaseForViewer(rawDb, null);
 
   const websiteJsonLd = {
     "@context": "https://schema.org",
@@ -49,7 +55,7 @@ export default function HomePage() {
     <>
       <JsonLd data={websiteJsonLd} />
       <JsonLd data={faqJsonLd} />
-      <HomeClient />
+      <HomeClient initialDb={publicDb} />
     </>
   );
 }

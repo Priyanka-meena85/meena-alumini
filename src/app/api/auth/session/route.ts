@@ -15,6 +15,7 @@ import { sanitizeDatabaseForViewer } from "@/lib/sanitize";
 import { getStrictCorsHeaders, sanitizePayloadStrings, verifySameOrigin } from "@/lib/security";
 import { computeProfileCompletion } from "@/lib/seed-data";
 import { appendAuditLog, nowIstString, pushNotification, readDatabase, writeDatabase } from "@/lib/store";
+import { sendTransactionalEmail } from "@/lib/mailer";
 import { AdminRole, Member } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -343,6 +344,11 @@ export async function POST(req: NextRequest) {
         "Email"
       );
       await writeDatabase(db);
+      void sendTransactionalEmail({
+        to: member.email,
+        subject: `Welcome (${member.id}) — GT ECA Meena Association`,
+        text: `Dear ${member.fullName},\n\nYour account (${member.id}) has been created via ${verified.email} and awaits Membership Coordinator verification.\n\nJai Meenesh,\nGT ECA Meena Educational & Welfare Association`,
+      });
     }
 
     const sessionData = {
@@ -489,6 +495,11 @@ export async function POST(req: NextRequest) {
       "Email"
     );
     await writeDatabase(db);
+    void sendTransactionalEmail({
+      to: newMember.email,
+      subject: `Registration Received (${newMember.id}) — GT ECA Meena Association`,
+      text: `Dear ${newMember.fullName},\n\nYour registration (${newMember.id}) has been received and is queued for Membership Coordinator approval.\nOnce approved, your QR Digital Member ID Card will activate in the Member Portal.\n\nJai Meenesh,\nGT ECA Meena Educational & Welfare Association`,
+    });
 
     const sessionData = {
       kind: "member" as const,

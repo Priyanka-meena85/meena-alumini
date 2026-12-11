@@ -3,6 +3,7 @@ import "./globals.css";
 import { PlatformProvider } from "@/components/PlatformContext";
 import { SiteShell } from "@/components/SiteShell";
 import { AiAssistantWidget } from "@/components/AiAssistantWidget";
+import { PwaInstallPrompt } from "@/components/PwaInstallPrompt";
 import { getSiteUrl, SITE_NAME, SITE_SHORT_NAME } from "@/lib/seo";
 
 const siteUrl = getSiteUrl();
@@ -113,6 +114,7 @@ export default function RootLayout({
         />
         <PlatformProvider>
           <SiteShell>{children}</SiteShell>
+          <PwaInstallPrompt />
           <AiAssistantWidget />
         </PlatformProvider>
       </body>

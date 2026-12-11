@@ -91,6 +91,7 @@ export interface Member {
   city: string;
   state: string;
   linkedinUrl?: string;
+  avatarDataUrl?: string;
   skills: string[];
   status: ApprovalStatus;
   rejectionReason?: string;
@@ -129,6 +130,7 @@ export interface ScholarshipApplication {
   familyIncomeInr: number;
   statement: string;
   documentsUploaded: string[];
+  documentUrls?: string[];
   status: "Submitted" | "Under Review" | "Committee Verified" | "Approved" | "Disbursed" | "Rejected";
   submittedAt: string;
   reviewedBy?: string;
@@ -355,10 +357,28 @@ export interface PitchPost {
   createdAt: string;
 }
 
+export interface PollOption {
+  id: string;
+  label: string;
+  votes: number;
+}
+
+export interface PollItem {
+  id: string;
+  question: string;
+  description: string;
+  category?: string;
+  status?: "Open" | "Closed";
+  closesAt: string;
+  options: PollOption[];
+  votedMemberIds: string[];
+}
+
 export interface PlatformDatabase {
   dbVersion?: number;
   members: Member[];
   pitches: PitchPost[];
+  polls: PollItem[];
   scholarships: ScholarshipProgram[];
   scholarshipApplications: ScholarshipApplication[];
   welfareRequests: WelfareRequest[];

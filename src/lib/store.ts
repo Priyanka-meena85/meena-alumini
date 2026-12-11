@@ -83,6 +83,7 @@ export function hydrateDatabase(rawDb: Partial<PlatformDatabase>): PlatformDatab
     dbVersion: typeof rawDb.dbVersion === "number" ? rawDb.dbVersion : 1,
     members,
     pitches: Array.isArray(rawDb.pitches) ? rawDb.pitches : seed.pitches,
+    polls: Array.isArray(rawDb.polls) ? rawDb.polls : seed.polls,
     expenses: rawDb.expenses ?? seed.expenses,
     notifications: rawDb.notifications ?? seed.notifications,
     complaints: rawDb.complaints ?? seed.complaints,

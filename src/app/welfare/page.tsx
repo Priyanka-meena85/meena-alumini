@@ -22,6 +22,7 @@ import {
   GraduationCap,
 } from "lucide-react";
 import { usePlatform } from "@/components/PlatformContext";
+import { UI_COPY } from "@/lib/i18n";
 import { Member, WelfareRequest } from "@/lib/types";
 
 type WelfareCategory = WelfareRequest["category"];
@@ -66,7 +67,8 @@ function maskPhone(phone: string): string {
 }
 
 export default function WelfarePage() {
-  const { db, activeMemberId, mutatePlatform, notify } = usePlatform();
+  const { db, activeMemberId, language, mutatePlatform, notify } = usePlatform();
+  const wt = UI_COPY[language].pages.welfare;
 
   // Confidential Welfare Request Form State
   const activeMember = useMemo(
@@ -273,13 +275,13 @@ export default function WelfarePage() {
             <div className="lg:col-span-8 space-y-4">
               <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full badge-gold-on-navy text-xs font-semibold tracking-[0.16em] uppercase">
                 <HeartHandshake className="w-4 h-4 text-gold" />
-                <span>Confidential Welfare &amp; Aid</span>
+                <span>{wt.badge}</span>
               </div>
               <h1 className="font-editorial text-3xl sm:text-5xl font-bold leading-tight text-ivory">
-                Student Welfare &amp; Blood Donor Wing
+                {wt.headline}
               </h1>
               <p className="text-sm sm:text-base text-ivory/80 max-w-xl">
-                Private exam fee, hostel &amp; laptop aid, Women Empowerment Wing, and emergency blood donors.
+                {wt.subtext}
               </p>
 
               <div className="flex flex-wrap gap-3 pt-2">
@@ -288,28 +290,28 @@ export default function WelfarePage() {
                   className="btn-gold px-5 py-3 rounded-md text-sm inline-flex items-center gap-2"
                 >
                   <Lock className="w-4 h-4" />
-                  Submit Confidential Request
+                  {wt.ctaSubmit}
                 </a>
                 <a
                   href="#request-tracker"
                   className="btn-outline-ivory px-5 py-3 rounded-md text-sm inline-flex items-center gap-2"
                 >
                   <Search className="w-4 h-4 text-gold" />
-                  Track Case Status
+                  {wt.ctaTrack}
                 </a>
                 <a
                   href="#women-empowerment"
                   className="btn-outline-ivory px-5 py-3 rounded-md text-sm inline-flex items-center gap-2"
                 >
                   <Sparkles className="w-4 h-4 text-gold" />
-                  Women Empowerment Wing
+                  {wt.ctaWomen}
                 </a>
                 <a
                   href="#blood-donor-network"
                   className="btn-outline-ivory px-5 py-3 rounded-md text-sm inline-flex items-center gap-2"
                 >
                   <Droplets className="w-4 h-4 text-gold" />
-                  Blood Donor Network
+                  {wt.ctaBlood}
                 </a>
               </div>
             </div>

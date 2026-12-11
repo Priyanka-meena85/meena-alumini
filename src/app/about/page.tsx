@@ -6,6 +6,7 @@ import { ShieldCheck, BookOpen, Scale, Users, ArrowRight, CheckCircle2 } from "l
 import { ALL_ADMIN_ROLES, ROLE_PERMISSIONS } from "@/lib/rbac";
 import { AdminRole } from "@/lib/types";
 import { Tilt3DCard } from "@/components/Tilt3DCard";
+import { CampusGallery } from "@/components/CampusGallery";
 
 export default function AboutPage() {
   const [selectedRole, setSelectedRole] = useState<AdminRole>(ALL_ADMIN_ROLES[0]);
@@ -159,6 +160,10 @@ export default function AboutPage() {
             </div>
           </Tilt3DCard>
         </div>
+      </section>
+
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-14">
+        <CampusGallery />
       </section>
     </div>
   );

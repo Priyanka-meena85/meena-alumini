@@ -172,6 +172,32 @@ export const SEED_DATABASE: PlatformDatabase = {
   news: [],
   notifications: [],
   complaints: [],
+  polls: [
+    {
+      id: "POLL-2026-01",
+      question: "2027 Annual Welfare Budget Priority Focus",
+      description: "Cast your verified member vote to guide committee budget allocation for the upcoming academic year.",
+      closesAt: "2027-01-31",
+      votedMemberIds: [],
+      options: [
+        { id: "opt-1", label: "Increase Need-Based & Hostel Grants", votes: 42 },
+        { id: "opt-2", label: "Expand Girls STEM & Coding Fellowships", votes: 31 },
+        { id: "opt-3", label: "GATE / RAS / PSU Mock Test & Book Bank", votes: 27 },
+      ],
+    },
+    {
+      id: "POLL-2026-02",
+      question: "Preferred Location for Next Regional Alumni Chapter Meet",
+      description: "Help the Event Coordinator finalize the next city chapter seminar & networking conclave.",
+      closesAt: "2027-01-20",
+      votedMemberIds: [],
+      options: [
+        { id: "opt-a", label: "Jaipur Regional Chapter", votes: 38 },
+        { id: "opt-b", label: "ECA Campus, Ajmer", votes: 46 },
+        { id: "opt-c", label: "Delhi-NCR / Gurugram Chapter", votes: 19 },
+      ],
+    },
+  ],
   rolePermissions: { ...DEFAULT_GRANULAR_ROLE_PERMISSIONS },
   auditLogs: [],
 };

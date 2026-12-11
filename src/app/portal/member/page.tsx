@@ -9,6 +9,7 @@ import {
   BookOpen,
   Briefcase,
   CalendarCheck,
+  Camera,
   Check,
   CheckCircle2,
   Clock,
@@ -37,6 +38,7 @@ import {
   Sparkles,
   UserCheck,
   UserPlus,
+  Vote,
   X,
 } from "lucide-react";
 import { usePlatform } from "@/components/PlatformContext";
@@ -142,12 +144,47 @@ function getStatusNoticeCopy(status: ApprovalStatus): {
   }
 }
 
+function compressAvatarFile(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read selected image."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Invalid image file."));
+      img.onload = () => {
+        const size = 240;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          reject(new Error("Canvas unavailable."));
+          return;
+        }
+        const minSide = Math.min(img.width, img.height);
+        const sx = Math.max(0, Math.floor((img.width - minSide) / 2));
+        const sy = Math.max(0, Math.floor((img.height - minSide) / 2));
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        const out = canvas.toDataURL("image/jpeg", 0.78);
+        if (out.length > 210000) {
+          reject(new Error("Compressed photo exceeds 150 KB. Please choose a smaller image."));
+          return;
+        }
+        resolve(out);
+      };
+      img.src = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export default function MemberPortalPage() {
   const {
     db,
     isLoaded,
     session,
     sessionLoaded,
+    language,
     loginWithGoogle,
     loginMember,
     signupMember,
@@ -231,6 +268,7 @@ export default function MemberPortalPage() {
     city: "",
     state: "",
     linkedinUrl: "",
+    avatarDataUrl: "",
     skillsText: "",
     bio: "",
     isMentor: false,
@@ -238,6 +276,7 @@ export default function MemberPortalPage() {
     bloodGroup: "",
     privacyPublicDirectory: true,
   });
+  const [voteBusyPollId, setVoteBusyPollId] = useState<string | null>(null);
 
   // Support / Complaint Desk State
   const [ticketForm, setTicketForm] = useState({
@@ -301,6 +340,7 @@ export default function MemberPortalPage() {
       city: activeMember.city || "",
       state: activeMember.state || "",
       linkedinUrl: activeMember.linkedinUrl || "",
+      avatarDataUrl: activeMember.avatarDataUrl || "",
       skillsText: (activeMember.skills || []).join(", "),
       bio: activeMember.bio || "",
       isMentor: Boolean(activeMember.isMentor),
@@ -633,6 +673,7 @@ export default function MemberPortalPage() {
       city: editForm.city.trim(),
       state: editForm.state.trim(),
       linkedinUrl: editForm.linkedinUrl.trim() || undefined,
+      avatarDataUrl: editForm.avatarDataUrl || undefined,
       skills,
       bio: editForm.bio.trim(),
       isMentor: editForm.isMentor,
@@ -680,6 +721,17 @@ export default function MemberPortalPage() {
     const res = await mutatePlatform("mark_notification_read", { id });
     if (res.ok) {
       notify("Notification marked as read.");
+    }
+  };
+
+  const handleVotePoll = async (pollId: string, optionId: string) => {
+    setVoteBusyPollId(pollId);
+    const res = await mutatePlatform("vote_poll", { pollId, optionId });
+    setVoteBusyPollId(null);
+    if (res.ok) {
+      notify("Your verified ballot has been recorded.");
+    } else {
+      notify(res.error || "Could not record vote.");
     }
   };
 
@@ -1344,12 +1396,20 @@ export default function MemberPortalPage() {
               </span>
               <h1 className="font-editorial text-3xl sm:text-4xl font-bold mt-2">
                 {panelMode === "student"
-                  ? "Student Welfare, Scholarship & Mentorship Panel"
+                  ? language === "hi"
+                    ? "छात्र कल्याण, छात्रवृत्ति और मेंटरशिप पोर्टल"
+                    : "Student Welfare, Scholarship & Mentorship Panel"
+                  : language === "hi"
+                  ? "पूर्व छात्र एवं सदस्य डिजिटल पोर्टल"
                   : "Alumni & Member Self-Service Portal"}
               </h1>
               <p className="text-ivory/80 max-w-2xl mt-2 text-sm sm:text-base leading-relaxed">
                 {panelMode === "student"
-                  ? "Track live scholarship verification pipelines, confidential welfare aid requests, 1-on-1 alumni mentorship bookings, QR event passes, and your Student ID."
+                  ? language === "hi"
+                    ? "छात्रवृत्ति सत्यापन, गोपनीय कल्याण सहायता, 1-ऑन-1 मेंटरशिप और ई-पास यहीं ट्रैक करें।"
+                    : "Track live scholarship verification pipelines, confidential welfare aid requests, 1-on-1 alumni mentorship bookings, QR event passes, and your Student ID."
+                  : language === "hi"
+                  ? "अपना डिजिटल सदस्य आईडी कार्ड, प्रमाणपत्र, प्रोफ़ाइल प्रगति और सदस्य मतदान देखें।"
                   : "Access your status-gated Smart Digital ID Card, printable Association Certificate, self-service profile meter, security settings, and support desk."}
               </p>
             </div>
@@ -1479,19 +1539,32 @@ export default function MemberPortalPage() {
                     </div>
 
                     <div className="py-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
-                      <div className="space-y-2">
-                        <span className="inline-block px-2.5 py-0.5 rounded bg-gold text-navy text-[11px] font-bold uppercase tracking-wider">
-                          {activeMember.category}
-                        </span>
-                        <h3 className="font-editorial text-2xl font-bold text-ivory leading-tight">
-                          {activeMember.fullName}
-                        </h3>
-                        <p className="text-xs text-ivory/80 font-medium">
-                          {activeMember.designation} · {activeMember.organization}
-                        </p>
-                        <p className="font-mono text-sm font-bold text-gold tracking-wider pt-1">
-                          {activeMember.id}
-                        </p>
+                      <div className="flex items-start gap-3.5">
+                        {activeMember.avatarDataUrl ? (
+                          <img
+                            src={activeMember.avatarDataUrl}
+                            alt={activeMember.fullName}
+                            className="w-16 h-16 rounded-xl object-cover border-2 border-gold shrink-0"
+                          />
+                        ) : (
+                          <div className="w-14 h-14 rounded-xl bg-navy-deep border-2 border-gold/60 text-gold font-editorial font-bold text-xl flex items-center justify-center shrink-0">
+                            {activeMember.fullName.charAt(0).toUpperCase()}
+                          </div>
+                        )}
+                        <div className="space-y-1.5">
+                          <span className="inline-block px-2.5 py-0.5 rounded bg-gold text-navy text-[11px] font-bold uppercase tracking-wider">
+                            {activeMember.category}
+                          </span>
+                          <h3 className="font-editorial text-2xl font-bold text-ivory leading-tight">
+                            {activeMember.fullName}
+                          </h3>
+                          <p className="text-xs text-ivory/80 font-medium">
+                            {activeMember.designation} · {activeMember.organization}
+                          </p>
+                          <p className="font-mono text-sm font-bold text-gold tracking-wider pt-0.5">
+                            {activeMember.id}
+                          </p>
+                        </div>
                       </div>
 
                       <div className="flex flex-col items-center gap-1.5 shrink-0">
@@ -1863,6 +1936,56 @@ export default function MemberPortalPage() {
                 {/* Inline Edit Profile Form OR Read-only Profile View */}
                 {isEditingProfile ? (
                   <form onSubmit={handleSaveProfile} className="space-y-4 pt-2 border-t border-navy/10">
+                    <div className="flex flex-wrap items-center gap-4 p-3.5 rounded-xl bg-ivory-soft border border-navy/12">
+                      {editForm.avatarDataUrl ? (
+                        <img
+                          src={editForm.avatarDataUrl}
+                          alt="Member portrait preview"
+                          className="w-16 h-16 rounded-xl object-cover border-2 border-gold shrink-0"
+                        />
+                      ) : (
+                        <div className="w-16 h-16 rounded-xl bg-navy text-gold font-editorial font-bold text-xl flex items-center justify-center shrink-0">
+                          {activeMember.fullName.charAt(0).toUpperCase()}
+                        </div>
+                      )}
+                      <div className="space-y-1.5 flex-1 min-w-[200px]">
+                        <p className="text-xs font-bold text-navy">
+                          {language === "hi" ? "सदस्य आईडी फ़ोटो (अधिकतम 150 KB)" : "Digital ID Portrait Photo (auto-resized <= 150 KB)"}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="btn-navy px-3 py-1.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer">
+                            <Camera className="w-3.5 h-3.5 text-gold" />
+                            <span>{editForm.avatarDataUrl ? "Change Photo" : "Upload Photo"}</span>
+                            <input
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp"
+                              className="sr-only"
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                if (!file) return;
+                                try {
+                                  const dataUrl = await compressAvatarFile(file);
+                                  setEditForm((prev) => ({ ...prev, avatarDataUrl: dataUrl }));
+                                  notify("Photo compressed and ready. Click Save Profile Changes.");
+                                } catch (err) {
+                                  notify(err instanceof Error ? err.message : "Could not process image.");
+                                }
+                              }}
+                            />
+                          </label>
+                          {editForm.avatarDataUrl && (
+                            <button
+                              type="button"
+                              onClick={() => setEditForm((prev) => ({ ...prev, avatarDataUrl: "" }))}
+                              className="btn-outline-navy px-2.5 py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer"
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label className="block text-[11px] font-bold uppercase tracking-wider text-navy/70 mb-1">
@@ -2242,6 +2365,106 @@ export default function MemberPortalPage() {
                   </>
                 )}
               </div>
+
+              {/* Member Participation & AGM Governance Polls */}
+              {db.polls && db.polls.length > 0 && (
+                <div className="card-ivory rounded-2xl p-6 space-y-5 border border-navy/15">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-navy/10 pb-3.5">
+                    <div>
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.15em] text-gold-deep">
+                        <Vote className="w-3.5 h-3.5" />
+                        {language === "hi" ? "सदस्य मतदान एवं आम सभा प्रस्ताव" : "Member Participation & AGM Voting"}
+                      </span>
+                      <h3 className="font-editorial text-xl font-bold text-navy mt-0.5">
+                        Active Association Resolutions ({db.polls.length})
+                      </h3>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-full bg-navy/8 border border-navy/15 text-[11px] font-semibold text-navy">
+                      1 Verified Member = 1 Ballot
+                    </span>
+                  </div>
+
+                  <div className="space-y-5">
+                    {db.polls.map((poll) => {
+                      const totalVotes = Math.max(
+                        1,
+                        poll.options.reduce((sum, opt) => sum + opt.votes, 0)
+                      );
+                      const hasVoted = poll.votedMemberIds.includes(activeMember.id);
+                      const isBusy = voteBusyPollId === poll.id;
+
+                      return (
+                        <div
+                          key={poll.id}
+                          className="rounded-xl bg-ivory-soft border border-navy/12 p-4 sm:p-5 space-y-3"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="badge-gold px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider">
+                              {poll.category || "AGM Resolution"}
+                            </span>
+                            <span className="text-[11px] text-navy/65 font-mono">
+                              Closes: {poll.closesAt} · {poll.options.reduce((s, o) => s + o.votes, 0)} votes
+                            </span>
+                          </div>
+                          <h4 className="font-editorial text-base sm:text-lg font-bold text-navy">
+                            {poll.question}
+                          </h4>
+                          <p className="text-xs text-navy/75 leading-relaxed">{poll.description}</p>
+
+                          <div className="space-y-2 pt-1">
+                            {poll.options.map((opt) => {
+                              const pct = Math.round((opt.votes / totalVotes) * 100);
+                              const isOpen = (poll.status ?? "Open") === "Open";
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  disabled={hasVoted || !isOpen || isBusy}
+                                  onClick={() => handleVotePoll(poll.id, opt.id)}
+                                  className={`w-full text-left rounded-lg border p-3 transition-colors ${
+                                    hasVoted || !isOpen
+                                      ? "bg-ivory border-navy/15 cursor-default"
+                                      : "bg-ivory border-navy/20 hover:border-gold cursor-pointer"
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-2 text-xs font-semibold text-navy mb-1.5">
+                                    <span>{opt.label}</span>
+                                    <span className="font-mono text-navy/75 shrink-0">
+                                      {pct}% ({opt.votes})
+                                    </span>
+                                  </div>
+                                  <div className="w-full h-2 rounded-full bg-navy/10 overflow-hidden">
+                                    <div
+                                      className="h-full rounded-full bg-gold transition-all duration-300"
+                                      style={{ width: `${pct}%` }}
+                                    />
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          <div className="flex items-center justify-between text-[11px] text-navy/70 pt-1">
+                            <span>
+                              {hasVoted
+                                ? "Your ballot is verified and locked on the ledger."
+                                : (poll.status ?? "Open") === "Open"
+                                ? "Tap an option above to cast your verified vote."
+                                : "This resolution is closed."}
+                            </span>
+                            {hasVoted && (
+                              <span className="inline-flex items-center gap-1 text-gold-deep font-bold">
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                Voted
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}

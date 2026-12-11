@@ -33,6 +33,32 @@ export const UI_COPY: Record<
       mentorshipSessions: string;
       communityEvents: string;
     };
+    pages: {
+      welfare: {
+        badge: string;
+        headline: string;
+        subtext: string;
+        ctaSubmit: string;
+        ctaTrack: string;
+        ctaWomen: string;
+        ctaBlood: string;
+      };
+      community: {
+        badge: string;
+        headline: string;
+        subtext: string;
+        ctaPitches: string;
+        ctaDirectory: string;
+        ctaMentors: string;
+      };
+      donate: {
+        badge: string;
+        headline: string;
+        subtext: string;
+        formHeading: string;
+        submitBtn: string;
+      };
+    };
   }
 > = {
   en: {
@@ -69,6 +95,32 @@ export const UI_COPY: Record<
       mentorshipSessions: "Mentorship Sessions",
       communityEvents: "Community Initiatives",
     },
+    pages: {
+      welfare: {
+        badge: "Confidential Welfare & Aid",
+        headline: "Student Welfare & Blood Donor Wing",
+        subtext: "Private exam fee, hostel & laptop aid, Women Empowerment Wing, and emergency blood donors.",
+        ctaSubmit: "Submit Confidential Request",
+        ctaTrack: "Track Case Status",
+        ctaWomen: "Women Empowerment Wing",
+        ctaBlood: "Blood Donor Network",
+      },
+      community: {
+        badge: "SANGAM—2026 Alumni & Student Network",
+        headline: "Directory, Mentors & Ventures",
+        subtext: "Connect across Batches 1998–2025, update your profile anytime, or book 1-on-1 mentorship.",
+        ctaPitches: "Pitch Feed & Startups",
+        ctaDirectory: "Member Directory",
+        ctaMentors: "1-on-1 Mentorship",
+      },
+      donate: {
+        badge: "Transparent Corpus & Audit",
+        headline: "Contribute & Track Welfare Funds",
+        subtext: "Support merit scholarships and emergency aid with verifiable QR receipts and public audits.",
+        formHeading: "Make a Verified Contribution",
+        submitBtn: "Generate Official QR Receipt",
+      },
+    },
   },
   hi: {
     associationName: "ईसीए मीणा शैक्षिक एवं कल्याण संघ",
@@ -103,6 +155,32 @@ export const UI_COPY: Record<
       scholarshipsAwarded: "वितरित छात्रवृत्ति",
       mentorshipSessions: "मेंटरशिप सत्र",
       communityEvents: "सामुदायिक कार्यक्रम",
+    },
+    pages: {
+      welfare: {
+        badge: "गोपनीय कल्याण एवं छात्र सहायता",
+        headline: "छात्र कल्याण एवं रक्तदाता नेटवर्क",
+        subtext: "परीक्षा शुल्क, हॉस्टल व लैपटॉप सहायता, महिला सशक्तिकरण प्रकोष्ठ और आपातकालीन रक्तदाता सहायता।",
+        ctaSubmit: "गोपनीय सहायता आवेदन करें",
+        ctaTrack: "आवेदन स्थिति देखें",
+        ctaWomen: "महिला सशक्तिकरण प्रकोष्ठ",
+        ctaBlood: "रक्तदाता नेटवर्क",
+      },
+      community: {
+        badge: "संगम—2026 पूर्व छात्र एवं समुदाय नेटवर्क",
+        headline: "सदस्य निर्देशिका, मेंटर एवं स्टार्टअप",
+        subtext: "1998–2025 बैच के पूर्व छात्रों से जुड़ें, प्रोफ़ाइल अपडेट करें या 1-ऑन-1 मेंटरशिप बुक करें।",
+        ctaPitches: "स्टार्टअप एवं पिच फ़ीड",
+        ctaDirectory: "सदस्य निर्देशिका",
+        ctaMentors: "1-ऑन-1 मेंटरशिप",
+      },
+      donate: {
+        badge: "पारदर्शी कोष एवं ऑडिट रिपोर्ट",
+        headline: "शैक्षिक व कल्याण कोष में सहयोग",
+        subtext: "सत्यापित QR रसीद और सार्वजनिक ऑडिट के साथ मेधावी छात्रवृत्ति एवं आपात सहायता को सशक्त बनाएं।",
+        formHeading: "सत्यापित योगदान दर्ज करें",
+        submitBtn: "आधिकारिक QR रसीद प्राप्त करें",
+      },
     },
   },
 };

@@ -26,6 +26,7 @@ import {
 import { AdminRole, ApprovalStatus, GranularPermission, Member, PlatformDatabase } from "@/lib/types";
 import { hasGranularPermission, hasPermission } from "@/lib/rbac";
 import { computeProfileCompletion } from "@/lib/seed-data";
+import { sendTransactionalEmail } from "@/lib/mailer";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -150,6 +151,7 @@ const memberInputShape = z.object({
   city: z.string().default("Ajmer"),
   state: z.string().default("Rajasthan"),
   linkedinUrl: z.string().optional(),
+  avatarDataUrl: z.string().max(220000).optional(),
   skills: z.array(z.string()).default([]),
   isMentor: z.boolean().default(false),
   isBloodDonor: z.boolean().default(false),
@@ -294,6 +296,7 @@ const applyScholarshipSchema = z.object({
     familyIncomeInr: z.number().min(0),
     statement: z.string().min(10),
     documentsUploaded: z.array(z.string().min(1).max(120)).max(6).optional(),
+    documentUrls: z.array(z.string().min(1).max(300)).max(6).optional(),
   }),
 });
 
@@ -444,6 +447,14 @@ const adminShortlistPitchSchema = z.object({
   }),
 });
 
+const votePollSchema = z.object({
+  action: z.literal("vote_poll"),
+  payload: z.object({
+    pollId: z.string().min(2),
+    optionId: z.string().min(1),
+  }),
+});
+
 const adminActionSchema = z.object({
   action: z.literal("admin_update"),
   payload: z.object({
@@ -479,6 +490,7 @@ const actionUnion = z.discriminatedUnion("action", [
   commentPitchSchema,
   supportPitchSchema,
   adminShortlistPitchSchema,
+  votePollSchema,
   adminActionSchema,
 ]);
 
@@ -772,6 +784,13 @@ export async function POST(req: NextRequest) {
             `Congratulations ${member.fullName}! Your membership (${member.id}) is now Approved. Your Digital QR ID Card is active.`,
             "Email"
           );
+          if (member.email) {
+            void sendTransactionalEmail({
+              to: member.email,
+              subject: `Membership Approved & Digital QR ID Issued (${member.id})`,
+              text: `Congratulations ${member.fullName},\n\nYour GT ECA Meena Association membership (${member.id}) has been Approved. Sign in to the Member Portal to download your QR Digital ID Card and Certificate.\n\nJai Meenesh,\nMembership Committee`,
+            });
+          }
         } else if (operation === "reject") {
           pushNotification(
             db,
@@ -780,6 +799,13 @@ export async function POST(req: NextRequest) {
             `Your registration (${member.id}) was not approved.${reason ? ` Reason: ${reason}` : ""}`,
             "Email"
           );
+          if (member.email) {
+            void sendTransactionalEmail({
+              to: member.email,
+              subject: `Membership Application Update (${member.id})`,
+              text: `Dear ${member.fullName},\n\nYour membership application (${member.id}) was not approved.${reason ? `\nReason: ${reason}` : ""}\n\nPlease contact the Membership Coordinator or raise a ticket in the portal.`,
+            });
+          }
         }
 
         appendAuditLog(
@@ -998,6 +1024,10 @@ export async function POST(req: NextRequest) {
             data.payload.documentsUploaded && data.payload.documentsUploaded.length > 0
               ? data.payload.documentsUploaded
               : ["Academic_Marksheet.pdf", "Income_Declaration.pdf"],
+          documentUrls:
+            data.payload.documentUrls && data.payload.documentUrls.length > 0
+              ? data.payload.documentUrls
+              : undefined,
           status: "Submitted" as const,
           submittedAt: new Date().toISOString().slice(0, 10),
           receiptCode: `RCPT-SCH-${suffix}`,
@@ -1040,7 +1070,17 @@ export async function POST(req: NextRequest) {
         if (summary) {
           summary.collectedInr += data.payload.amountInr;
         }
-        return commitDb(db, session, { donation });
+        if (session?.kind === "member") {
+          const donorMember = db.members.find((m) => m.id === session.memberId);
+          if (donorMember?.email) {
+            void sendTransactionalEmail({
+              to: donorMember.email,
+              subject: `Official Contribution Receipt ${donation.receiptNo} — GT ECA Meena Association`,
+              text: `Dear ${donation.donorName},\n\nThank you for your contribution of ₹${donation.amountInr.toLocaleString("en-IN")} towards ${donation.fund}.\nReceipt Number: ${donation.receiptNo}\nMode: ${donation.paymentMode}\nDate: ${donation.date}\n\nJai Meenesh,\nFinance & Treasurer Desk`,
+            });
+          }
+        }
+        return commitDb(db, session, { donation }, req);
       }
 
       case "book_mentorship": {
@@ -1237,6 +1277,31 @@ export async function POST(req: NextRequest) {
           pitch.authorId
         );
         return commitDb(db, session, { pitch }, req);
+      }
+
+      case "vote_poll": {
+        if (!session) {
+          return NextResponse.json({ error: "Please sign in as a verified member to cast your vote." }, { status: 401 });
+        }
+        const voterId = session.kind === "member" ? session.memberId : `OFFICER:${session.actorName}`;
+        const poll = db.polls.find((p) => p.id === data.payload.pollId);
+        if (!poll) {
+          return NextResponse.json({ error: "Poll not found." }, { status: 404 });
+        }
+        if ((poll.status ?? "Open") !== "Open") {
+          return NextResponse.json({ error: "Voting for this resolution is closed." }, { status: 400 });
+        }
+        if (poll.votedMemberIds.includes(voterId)) {
+          return NextResponse.json({ error: "You have already recorded your vote for this resolution." }, { status: 409 });
+        }
+        const opt = poll.options.find((o) => o.id === data.payload.optionId);
+        if (!opt) {
+          return NextResponse.json({ error: "Selected poll option does not exist." }, { status: 400 });
+        }
+        opt.votes += 1;
+        poll.votedMemberIds.push(voterId);
+        appendAuditLog(db, voterId, session.kind === "member" ? "Member" : session.role, `Voted on poll ${poll.id}`, opt.id);
+        return commitDb(db, session, { poll }, req);
       }
 
       case "admin_update": {
