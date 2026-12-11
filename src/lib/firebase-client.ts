@@ -84,6 +84,10 @@ export function formatFirebaseAuthError(err: unknown): string {
       return "Too many failed attempts. Wait a moment or reset your password.";
     case "auth/unauthorized-domain":
       return "This domain is not authorized in Firebase Console → Authentication → Settings → Authorized domains.";
+    case "auth/configuration-not-found":
+      return "Firebase Authentication is not enabled yet for project 'meena-community'. Open Firebase Console → Authentication → click 'Get started' and enable Google & Email/Password providers.";
+    case "auth/internal-error":
+      return "Google authentication encountered an internal error. Verify Firebase Auth providers and authorized domains in Firebase Console and try again.";
     default:
       return (err as { message?: string })?.message || "Authentication failed. Please try again.";
   }
