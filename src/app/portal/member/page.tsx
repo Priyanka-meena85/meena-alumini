@@ -49,7 +49,6 @@ import {
   ApprovalStatus,
   ComplaintRecord,
   MemberProfessionGroup,
-  MembershipCategory,
   ScholarshipApplication,
   WelfareRequest,
 } from "@/lib/types";
@@ -74,21 +73,11 @@ const WELFARE_PIPELINE: WelfareRequest["status"][] = [
   "Resolved",
 ];
 
-const DEPARTMENTS = ["CSE", "ECE", "Mechanical", "Civil", "Electrical", "IT", "Other"] as const;
-const DEGREES = ["B.Tech", "M.Tech", "Ph.D.", "Diploma"] as const;
 const COMPLAINT_CATEGORIES: ComplaintRecord["category"][] = [
   "Membership",
   "Scholarship",
   "Portal Issue",
   "Governance",
-];
-
-const MEMBERSHIP_CATEGORIES: MembershipCategory[] = [
-  "Alumni Member",
-  "Life Member",
-  "Student Member",
-  "Patron Member",
-  "Honorary Fellow",
 ];
 
 function getStatusNoticeCopy(status: ApprovalStatus): {
@@ -228,22 +217,15 @@ export default function MemberPortalPage() {
   const [resetEmail, setResetEmail] = useState("");
   const [resetBusy, setResetBusy] = useState(false);
 
-  // Create Account / Sign Up Form State
+  // Create Account / Sign Up Form State — kept to essentials; batch, department,
+  // city, occupation etc. are completed afterward on the profile page instead
+  // of gating account creation (mirrors the Google sign-up flow).
   const [signupForm, setSignupForm] = useState({
     fullName: "",
     email: "",
     phone: "",
     password: "",
     confirmPassword: "",
-    category: "Alumni Member" as MembershipCategory,
-    department: "CSE",
-    admissionYear: "2022",
-    passingYear: "2026",
-    degree: "B.Tech",
-    occupation: "",
-    organization: "",
-    city: "",
-    state: "Rajasthan",
   });
   const [showSignupPassword, setShowSignupPassword] = useState(false);
   const [showSignupConfirmPassword, setShowSignupConfirmPassword] = useState(false);
@@ -646,35 +628,12 @@ export default function MemberPortalPage() {
       setAuthError("Password and Confirm Password do not match.");
       return;
     }
-    if (!signupForm.occupation.trim() || !signupForm.organization.trim()) {
-      setAuthError("Please enter your Occupation and Organization / Institution.");
-      return;
-    }
-    if (!signupForm.city.trim() || !signupForm.state.trim()) {
-      setAuthError("Please enter your City and State.");
-      return;
-    }
 
     setSignupBusy(true);
-    const res = await signupMember({
-      fullName,
-      email,
-      phone,
-      password,
-      category: signupForm.category,
-      department: signupForm.department,
-      admissionYear: signupForm.admissionYear.trim() || "2022",
-      passingYear: signupForm.passingYear.trim() || "2026",
-      degree: signupForm.degree,
-      occupation: signupForm.occupation.trim(),
-      organization: signupForm.organization.trim(),
-      designation:
-        signupForm.category === "Student Member"
-          ? "Student Member"
-          : signupForm.occupation.trim() || signupForm.category,
-      city: signupForm.city.trim(),
-      state: signupForm.state.trim(),
-    });
+    // Only identity + credential fields are collected up front; batch, department,
+    // occupation, city etc. default server-side and are filled in right after,
+    // on the profile editor this opens automatically below.
+    const res = await signupMember({ fullName, email, phone, password });
     setSignupBusy(false);
 
     if (!res.ok) {
@@ -688,7 +647,8 @@ export default function MemberPortalPage() {
       setPanelMode("alumni");
     }
     setActiveTab("overview");
-    notify(`Account created (${res.member?.id ?? "ECAM"}). Signed in to Member Portal.`);
+    setIsEditingProfile(true);
+    notify(`Account created (${res.member?.id ?? "ECAM"})! Please complete your basic details below.`);
   };
 
   const handleSaveNewPassword = async (e: React.FormEvent) => {
@@ -1265,10 +1225,15 @@ export default function MemberPortalPage() {
 
               {/* TAB B: CREATE ACCOUNT / SIGN UP */}
               {authTab === "signup" && (
-                <form onSubmit={handleSignUpSubmit} className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <form onSubmit={handleSignUpSubmit} className="space-y-5">
+                  <p className="text-xs text-navy/65 leading-relaxed -mt-1">
+                    Just the essentials to get started — you&apos;ll add your batch, department, city and profession
+                    right after, on your profile.
+                  </p>
+
+                  <div className="space-y-4">
                     <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1">
+                      <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
                         Full Name *
                       </label>
                       <input
@@ -1277,224 +1242,90 @@ export default function MemberPortalPage() {
                         minLength={2}
                         value={signupForm.fullName}
                         onChange={(e) => setSignupForm({ ...signupForm, fullName: e.target.value })}
-                        placeholder="e.g., Er. Kavita Meena"
-                        className="w-full bg-ivory border border-navy/25 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                        placeholder="e.g., Kavita Meena"
+                        className="w-full bg-ivory border border-navy/25 rounded-lg px-3.5 py-2.5 text-sm text-navy placeholder:text-navy/40 focus:outline-none focus:border-gold"
                       />
                     </div>
-                    <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1">
-                        Email Address *
-                      </label>
-                      <input
-                        type="email"
-                        required
-                        value={signupForm.email}
-                        onChange={(e) => setSignupForm({ ...signupForm, email: e.target.value })}
-                        placeholder="name@gmail.com"
-                        className="w-full bg-ivory border border-navy/25 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1">
-                        Mobile Number *
-                      </label>
-                      <input
-                        type="tel"
-                        required
-                        minLength={8}
-                        value={signupForm.phone}
-                        onChange={(e) => setSignupForm({ ...signupForm, phone: e.target.value })}
-                        placeholder="+91 98290 00000"
-                        className="w-full bg-ivory border border-navy/25 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1">
-                        Membership Category *
-                      </label>
-                      <select
-                        value={signupForm.category}
-                        onChange={(e) =>
-                          setSignupForm({ ...signupForm, category: e.target.value as MembershipCategory })
-                        }
-                        className="w-full bg-ivory border border-navy/25 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
-                      >
-                        {MEMBERSHIP_CATEGORIES.map((cat) => (
-                          <option key={cat} value={cat}>
-                            {cat}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
 
-                  {/* Password & Confirm Password */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1">
-                        Password (min 6 chars) *
-                      </label>
-                      <div className="relative">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
+                          Mobile Number *
+                        </label>
                         <input
-                          type={showSignupPassword ? "text" : "password"}
+                          type="tel"
                           required
-                          minLength={6}
-                          value={signupForm.password}
-                          onChange={(e) => setSignupForm({ ...signupForm, password: e.target.value })}
-                          placeholder="Create a strong password"
-                          className="w-full bg-ivory border border-navy/25 rounded-lg pl-3 pr-10 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                          minLength={8}
+                          value={signupForm.phone}
+                          onChange={(e) => setSignupForm({ ...signupForm, phone: e.target.value })}
+                          placeholder="98290 00000"
+                          className="w-full bg-ivory border border-navy/25 rounded-lg px-3.5 py-2.5 text-sm text-navy placeholder:text-navy/40 focus:outline-none focus:border-gold"
                         />
-                        <button
-                          type="button"
-                          onClick={() => setShowSignupPassword((prev) => !prev)}
-                          aria-label={showSignupPassword ? "Hide password" : "Show password"}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-navy/65 hover:text-navy cursor-pointer"
-                        >
-                          {showSignupPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                        </button>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
+                          Email Address *
+                        </label>
+                        <input
+                          type="email"
+                          required
+                          value={signupForm.email}
+                          onChange={(e) => setSignupForm({ ...signupForm, email: e.target.value })}
+                          placeholder="name@gmail.com"
+                          className="w-full bg-ivory border border-navy/25 rounded-lg px-3.5 py-2.5 text-sm text-navy placeholder:text-navy/40 focus:outline-none focus:border-gold"
+                        />
                       </div>
                     </div>
-                    <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1">
-                        Confirm Password *
-                      </label>
-                      <div className="relative">
-                        <input
-                          type={showSignupConfirmPassword ? "text" : "password"}
-                          required
-                          minLength={6}
-                          value={signupForm.confirmPassword}
-                          onChange={(e) => setSignupForm({ ...signupForm, confirmPassword: e.target.value })}
-                          placeholder="Re-enter password"
-                          className="w-full bg-ivory border border-navy/25 rounded-lg pl-3 pr-10 py-2 text-sm text-navy focus:outline-none focus:border-gold"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowSignupConfirmPassword((prev) => !prev)}
-                          aria-label={showSignupConfirmPassword ? "Hide confirm password" : "Show confirm password"}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-navy/65 hover:text-navy cursor-pointer"
-                        >
-                          {showSignupConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                        </button>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
+                          Password *
+                        </label>
+                        <div className="relative">
+                          <input
+                            type={showSignupPassword ? "text" : "password"}
+                            required
+                            minLength={6}
+                            value={signupForm.password}
+                            onChange={(e) => setSignupForm({ ...signupForm, password: e.target.value })}
+                            placeholder="Min 6 characters"
+                            className="w-full bg-ivory border border-navy/25 rounded-lg pl-3.5 pr-10 py-2.5 text-sm text-navy placeholder:text-navy/40 focus:outline-none focus:border-gold"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowSignupPassword((prev) => !prev)}
+                            aria-label={showSignupPassword ? "Hide password" : "Show password"}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-navy/65 hover:text-navy cursor-pointer"
+                          >
+                            {showSignupPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  </div>
-
-                  {/* Academic Credentials */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1">
-                        Department *
-                      </label>
-                      <select
-                        value={signupForm.department}
-                        onChange={(e) => setSignupForm({ ...signupForm, department: e.target.value })}
-                        className="w-full bg-ivory border border-navy/25 rounded-lg px-2.5 py-2 text-sm text-navy focus:outline-none focus:border-gold"
-                      >
-                        {DEPARTMENTS.map((dept) => (
-                          <option key={dept} value={dept}>
-                            {dept}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1">
-                        Degree *
-                      </label>
-                      <select
-                        value={signupForm.degree}
-                        onChange={(e) => setSignupForm({ ...signupForm, degree: e.target.value })}
-                        className="w-full bg-ivory border border-navy/25 rounded-lg px-2.5 py-2 text-sm text-navy focus:outline-none focus:border-gold"
-                      >
-                        {DEGREES.map((deg) => (
-                          <option key={deg} value={deg}>
-                            {deg}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1">
-                        Admission Year *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={signupForm.admissionYear}
-                        onChange={(e) => setSignupForm({ ...signupForm, admissionYear: e.target.value })}
-                        placeholder="2022"
-                        className="w-full bg-ivory border border-navy/25 rounded-lg px-2.5 py-2 text-sm text-navy focus:outline-none focus:border-gold"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1">
-                        Passing Year *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={signupForm.passingYear}
-                        onChange={(e) => setSignupForm({ ...signupForm, passingYear: e.target.value })}
-                        placeholder="2026"
-                        className="w-full bg-ivory border border-navy/25 rounded-lg px-2.5 py-2 text-sm text-navy focus:outline-none focus:border-gold"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Occupation, Organization & Location */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1">
-                        Occupation *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={signupForm.occupation}
-                        onChange={(e) => setSignupForm({ ...signupForm, occupation: e.target.value })}
-                        placeholder="e.g., Software Engineer / Student"
-                        className="w-full bg-ivory border border-navy/25 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1">
-                        Organization *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={signupForm.organization}
-                        onChange={(e) => setSignupForm({ ...signupForm, organization: e.target.value })}
-                        placeholder="e.g., Engineering College Ajmer"
-                        className="w-full bg-ivory border border-navy/25 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1">
-                        City *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={signupForm.city}
-                        onChange={(e) => setSignupForm({ ...signupForm, city: e.target.value })}
-                        placeholder="e.g., Ajmer"
-                        className="w-full bg-ivory border border-navy/25 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1">
-                        State *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={signupForm.state}
-                        onChange={(e) => setSignupForm({ ...signupForm, state: e.target.value })}
-                        placeholder="e.g., Rajasthan"
-                        className="w-full bg-ivory border border-navy/25 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
-                      />
+                      <div>
+                        <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
+                          Confirm Password *
+                        </label>
+                        <div className="relative">
+                          <input
+                            type={showSignupConfirmPassword ? "text" : "password"}
+                            required
+                            minLength={6}
+                            value={signupForm.confirmPassword}
+                            onChange={(e) => setSignupForm({ ...signupForm, confirmPassword: e.target.value })}
+                            placeholder="Re-enter password"
+                            className="w-full bg-ivory border border-navy/25 rounded-lg pl-3.5 pr-10 py-2.5 text-sm text-navy placeholder:text-navy/40 focus:outline-none focus:border-gold"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowSignupConfirmPassword((prev) => !prev)}
+                            aria-label={showSignupConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-navy/65 hover:text-navy cursor-pointer"
+                          >
+                            {showSignupConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                          </button>
+                        </div>
+                      </div>
                     </div>
                   </div>
 
@@ -1504,7 +1335,7 @@ export default function MemberPortalPage() {
                     className="w-full btn-gold py-3 px-5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                   >
                     <UserPlus className="w-4 h-4" />
-                    {signupBusy ? "Creating Account..." : "Create Account & Sign Up"}
+                    {signupBusy ? "Creating Account..." : "Create Account"}
                   </button>
                 </form>
               )}
