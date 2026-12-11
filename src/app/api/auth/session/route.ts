@@ -281,6 +281,7 @@ export async function POST(req: NextRequest) {
         (m.firebaseUid && m.firebaseUid === verified.uid) ||
         (m.email && m.email.toLowerCase() === verified.email)
     );
+    const isNewMember = !member;
 
     if (member) {
       if (member.status === "Blocked" || member.status === "Suspended" || member.status === "Deactivated") {
@@ -394,7 +395,7 @@ export async function POST(req: NextRequest) {
     const cleanMember = sanitized.members.find((m) => m.id === member!.id);
 
     const res = NextResponse.json(
-      { ok: true, authenticated: true, session: sessionData, member: cleanMember, db: sanitized },
+      { ok: true, authenticated: true, session: sessionData, member: cleanMember, db: sanitized, isNewMember },
       { headers: { "Cache-Control": "no-store, max-age=0", ...getStrictCorsHeaders(req) } }
     );
     attachSessionCookie(res, sessionData);

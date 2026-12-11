@@ -52,7 +52,7 @@ interface PlatformContextValue {
   loginMemberWithOtp: (identifier: string, otp: string) => Promise<{ ok: boolean; error?: string }>;
   loginWithGoogle: (
     targetPortal: "member" | "admin"
-  ) => Promise<{ ok: boolean; error?: string; session?: ClientSession; member?: Member }>;
+  ) => Promise<{ ok: boolean; error?: string; session?: ClientSession; member?: Member; isNewMember?: boolean }>;
   signupMember: (payload: Record<string, unknown>) => Promise<{ ok: boolean; error?: string; member?: Member }>;
   setMemberPassword: (newPassword: string) => Promise<{ ok: boolean; error?: string }>;
   sendPasswordReset: (email: string) => Promise<{ ok: boolean; error?: string }>;
@@ -251,6 +251,7 @@ export function PlatformProvider({
           session?: ClientSession;
           member?: Member;
           db?: PlatformDatabase;
+          isNewMember?: boolean;
         };
         if (!res.ok || !json.ok) {
           await signOutFirebaseClient();
@@ -269,7 +270,7 @@ export function PlatformProvider({
         if (!json.db) {
           await refreshDb(nextSession);
         }
-        return { ok: true, session: nextSession, member: json.member };
+        return { ok: true, session: nextSession, member: json.member, isNewMember: json.isNewMember };
       } catch (err) {
         return { ok: false, error: formatFirebaseAuthError(err) };
       }

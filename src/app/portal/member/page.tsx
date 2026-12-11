@@ -485,7 +485,13 @@ export default function MemberPortalPage() {
       setPanelMode("alumni");
     }
     setActiveTab("overview");
-    notify("Signed in securely with Google (Gmail).");
+
+    if (res.isNewMember) {
+      setIsEditingProfile(true);
+      notify("Account created with Google! Please complete your basic details below.");
+    } else {
+      notify("Signed in securely with Google (Gmail).");
+    }
   };
 
   const handleSignInSubmit = async (e: React.FormEvent) => {
