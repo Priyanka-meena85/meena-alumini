@@ -157,6 +157,8 @@ const memberInputShape = z.object({
   isBloodDonor: z.boolean().default(false),
   bloodGroup: z.string().optional(),
   privacyPublicDirectory: z.boolean().default(true),
+  phoneVisibility: z.enum(["public", "on_request"]).default("on_request"),
+  emailVisibility: z.enum(["public", "on_request"]).default("on_request"),
   bio: z.string().default(""),
 });
 
@@ -367,8 +369,83 @@ const postOpportunitySchema = z.object({
     location: z.string().min(2),
     experience: z.enum(["Fresher", "1-3 Years", "3+ Years"]),
     postedBy: z.string().min(2),
+    referrerMemberId: z.string().optional(),
     deadline: z.string().min(4),
     applySummary: z.string().min(8),
+  }),
+});
+
+const expressJobInterestSchema = z.object({
+  action: z.literal("express_job_interest"),
+  payload: z.object({
+    jobId: z.string().min(2),
+    message: z.string().max(500).default(""),
+  }),
+});
+
+const postHelpRequestSchema = z.object({
+  action: z.literal("post_help_request"),
+  payload: z.object({
+    authorId: z.string().min(2),
+    authorName: z.string().min(2),
+    authorBatch: z.string().min(2),
+    category: z.enum(["Relocation", "Medical Advice", "Mentorship", "Career Guidance", "General"]),
+    title: z.string().min(4).max(140),
+    description: z.string().min(10).max(1200),
+    city: z.string().min(2).max(60),
+  }),
+});
+
+const replyHelpRequestSchema = z.object({
+  action: z.literal("reply_help_request"),
+  payload: z.object({
+    helpRequestId: z.string().min(2),
+    text: z.string().min(2).max(600),
+  }),
+});
+
+const resolveHelpRequestSchema = z.object({
+  action: z.literal("resolve_help_request"),
+  payload: z.object({
+    helpRequestId: z.string().min(2),
+  }),
+});
+
+const postBloodRequestSchema = z.object({
+  action: z.literal("post_blood_request"),
+  payload: z.object({
+    requesterId: z.string().min(2),
+    requesterName: z.string().min(2),
+    patientName: z.string().min(2).max(100),
+    bloodGroup: z.enum(["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]),
+    unitsNeeded: z.number().min(1).max(20),
+    city: z.string().min(2).max(60),
+    hospital: z.string().min(2).max(140),
+    urgency: z.enum(["Standard", "Urgent", "Critical"]),
+    contactPhone: z.string().min(8).max(20),
+  }),
+});
+
+const respondBloodRequestSchema = z.object({
+  action: z.literal("respond_blood_request"),
+  payload: z.object({
+    bloodRequestId: z.string().min(2),
+  }),
+});
+
+const resolveBloodRequestSchema = z.object({
+  action: z.literal("resolve_blood_request"),
+  payload: z.object({
+    bloodRequestId: z.string().min(2),
+  }),
+});
+
+const requestContactShareSchema = z.object({
+  action: z.literal("request_contact_share"),
+  payload: z.object({
+    targetMemberId: z.string().min(2),
+    field: z.enum(["phone", "email"]),
+    reason: z.string().min(4).max(300),
   }),
 });
 
@@ -484,6 +561,14 @@ const actionUnion = z.discriminatedUnion("action", [
   bookMentorshipSchema,
   registerEventSchema,
   postOpportunitySchema,
+  expressJobInterestSchema,
+  postHelpRequestSchema,
+  replyHelpRequestSchema,
+  resolveHelpRequestSchema,
+  postBloodRequestSchema,
+  respondBloodRequestSchema,
+  resolveBloodRequestSchema,
+  requestContactShareSchema,
   submitAchievementSchema,
   createPitchSchema,
   likePitchSchema,
@@ -1128,9 +1213,222 @@ export async function POST(req: NextRequest) {
           id: `JOB-2026-${(db.opportunities.length + 10).toString()}`,
           ...data.payload,
           isApproved: true,
+          interests: [],
         };
         db.opportunities.unshift(job);
         return commitDb(db, session, { opportunity: job });
+      }
+
+      case "express_job_interest": {
+        if (!session) {
+          return NextResponse.json(
+            { error: "Please sign in to express interest in this opportunity." },
+            { status: 401 }
+          );
+        }
+        const job = db.opportunities.find((j) => j.id === data.payload.jobId);
+        if (!job) return NextResponse.json({ error: "Opportunity not found." }, { status: 404 });
+        const requesterMember = session.kind === "member" ? db.members.find((m) => m.id === session.memberId) : null;
+        const interestMemberId = session.kind === "member" ? session.memberId : session.role;
+        const interestMemberName = session.kind === "member" ? session.fullName : session.actorName;
+        if (!job.interests) job.interests = [];
+        if (job.interests.some((i) => i.memberId === interestMemberId)) {
+          return NextResponse.json(
+            { error: "You have already expressed interest in this opportunity." },
+            { status: 409 }
+          );
+        }
+        const interest = {
+          id: `JIN-${Date.now().toString().slice(-6)}`,
+          memberId: interestMemberId,
+          memberName: interestMemberName,
+          message: data.payload.message,
+          createdAt: nowIstString(),
+        };
+        job.interests.push(interest);
+        const notifyTarget = job.referrerMemberId || "Admin";
+        pushNotification(
+          db,
+          notifyTarget,
+          `New interest in "${job.title}"`,
+          `${interestMemberName} (${requesterMember?.email || requesterMember?.phone || "Member Portal"}) is interested. ${
+            data.payload.message ? `Note: ${data.payload.message}` : ""
+          }`,
+          "In-App"
+        );
+        return commitDb(db, session, { opportunity: job }, req);
+      }
+
+      case "post_help_request": {
+        if (!session) {
+          return NextResponse.json(
+            { error: "Please sign in as a verified member to post on the Help & Support Desk." },
+            { status: 401 }
+          );
+        }
+        if (session.kind === "member" && session.memberId !== data.payload.authorId) {
+          return NextResponse.json({ error: "Cannot post a help request under another member's ID." }, { status: 403 });
+        }
+        const helpRequest = {
+          id: `HLP-2026-${(db.helpRequests.length + 101).toString()}`,
+          authorId: data.payload.authorId,
+          authorName: data.payload.authorName,
+          authorBatch: data.payload.authorBatch,
+          category: data.payload.category,
+          title: data.payload.title,
+          description: data.payload.description,
+          city: data.payload.city,
+          status: "Open" as const,
+          createdAt: nowIstString(),
+          replies: [],
+        };
+        db.helpRequests.unshift(helpRequest);
+        return commitDb(db, session, { helpRequest }, req);
+      }
+
+      case "reply_help_request": {
+        if (!session) {
+          return NextResponse.json({ error: "Please sign in to reply on the Help & Support Desk." }, { status: 401 });
+        }
+        const helpRequest = db.helpRequests.find((h) => h.id === data.payload.helpRequestId);
+        if (!helpRequest) return NextResponse.json({ error: "Help request not found." }, { status: 404 });
+        const reply = {
+          id: `HLR-${Date.now().toString().slice(-6)}`,
+          authorId: session.kind === "member" ? session.memberId : session.role,
+          authorName: session.kind === "member" ? session.fullName : session.actorName,
+          text: data.payload.text,
+          createdAt: nowIstString(),
+        };
+        helpRequest.replies.push(reply);
+        pushNotification(
+          db,
+          helpRequest.authorId,
+          `New reply on "${helpRequest.title}"`,
+          `${reply.authorName} replied: ${data.payload.text.slice(0, 140)}`,
+          "In-App"
+        );
+        return commitDb(db, session, { helpRequest }, req);
+      }
+
+      case "resolve_help_request": {
+        if (!session) {
+          return NextResponse.json({ error: "Please sign in to update this request." }, { status: 401 });
+        }
+        const helpRequest = db.helpRequests.find((h) => h.id === data.payload.helpRequestId);
+        if (!helpRequest) return NextResponse.json({ error: "Help request not found." }, { status: 404 });
+        const isOwner = session.kind === "member" && session.memberId === helpRequest.authorId;
+        if (!isOwner && session.kind !== "admin") {
+          return NextResponse.json(
+            { error: "Only the original poster or an officer can close this request." },
+            { status: 403 }
+          );
+        }
+        helpRequest.status = "Resolved";
+        return commitDb(db, session, { helpRequest }, req);
+      }
+
+      case "post_blood_request": {
+        if (!session) {
+          return NextResponse.json(
+            { error: "Please sign in as a verified member to post an urgent blood request." },
+            { status: 401 }
+          );
+        }
+        if (session.kind === "member" && session.memberId !== data.payload.requesterId) {
+          return NextResponse.json({ error: "Cannot post a blood request under another member's ID." }, { status: 403 });
+        }
+        const bloodRequest = {
+          id: `BLD-2026-${(db.bloodRequests.length + 101).toString()}`,
+          requesterId: data.payload.requesterId,
+          requesterName: data.payload.requesterName,
+          patientName: data.payload.patientName,
+          bloodGroup: data.payload.bloodGroup,
+          unitsNeeded: data.payload.unitsNeeded,
+          city: data.payload.city,
+          hospital: data.payload.hospital,
+          urgency: data.payload.urgency,
+          contactPhone: data.payload.contactPhone,
+          status: "Open" as const,
+          createdAt: nowIstString(),
+          responses: [],
+        };
+        db.bloodRequests.unshift(bloodRequest);
+        const matchingDonors = db.members.filter(
+          (m) => m.isBloodDonor && m.bloodGroup === bloodRequest.bloodGroup && m.status === "Approved"
+        );
+        for (const donor of matchingDonors) {
+          pushNotification(
+            db,
+            donor.id,
+            `Urgent: ${bloodRequest.bloodGroup} blood needed in ${bloodRequest.city}`,
+            `${bloodRequest.patientName} needs ${bloodRequest.unitsNeeded} unit(s) at ${bloodRequest.hospital}. Contact: ${bloodRequest.contactPhone}`,
+            "In-App"
+          );
+        }
+        return commitDb(db, session, { bloodRequest, notifiedDonors: matchingDonors.length }, req);
+      }
+
+      case "respond_blood_request": {
+        if (!session) {
+          return NextResponse.json({ error: "Please sign in to respond to this blood request." }, { status: 401 });
+        }
+        const bloodRequest = db.bloodRequests.find((b) => b.id === data.payload.bloodRequestId);
+        if (!bloodRequest) return NextResponse.json({ error: "Blood request not found." }, { status: 404 });
+        const donorMember = session.kind === "member" ? db.members.find((m) => m.id === session.memberId) : null;
+        const donorId = session.kind === "member" ? session.memberId : session.role;
+        if (bloodRequest.responses.some((r) => r.donorId === donorId)) {
+          return NextResponse.json({ error: "You have already responded to this request." }, { status: 409 });
+        }
+        const donorName = session.kind === "member" ? session.fullName : session.actorName;
+        const response = {
+          id: `BLR-${Date.now().toString().slice(-6)}`,
+          donorId,
+          donorName,
+          createdAt: nowIstString(),
+        };
+        bloodRequest.responses.unshift(response);
+        pushNotification(
+          db,
+          bloodRequest.requesterId,
+          `${donorName} responded to your blood request`,
+          `${donorName} (${donorMember?.phone || "contact via Member Portal"}) can help with ${bloodRequest.bloodGroup} blood for ${bloodRequest.patientName}.`,
+          "In-App"
+        );
+        return commitDb(db, session, { bloodRequest }, req);
+      }
+
+      case "resolve_blood_request": {
+        if (!session) {
+          return NextResponse.json({ error: "Please sign in to update this request." }, { status: 401 });
+        }
+        const bloodRequest = db.bloodRequests.find((b) => b.id === data.payload.bloodRequestId);
+        if (!bloodRequest) return NextResponse.json({ error: "Blood request not found." }, { status: 404 });
+        const isOwner = session.kind === "member" && session.memberId === bloodRequest.requesterId;
+        if (!isOwner && session.kind !== "admin") {
+          return NextResponse.json(
+            { error: "Only the original requester or an officer can close this request." },
+            { status: 403 }
+          );
+        }
+        bloodRequest.status = "Fulfilled";
+        return commitDb(db, session, { bloodRequest }, req);
+      }
+
+      case "request_contact_share": {
+        if (!session) {
+          return NextResponse.json({ error: "Please sign in to request contact details." }, { status: 401 });
+        }
+        const target = db.members.find((m) => m.id === data.payload.targetMemberId);
+        if (!target) return NextResponse.json({ error: "Member not found." }, { status: 404 });
+        const requesterName = session.kind === "member" ? session.fullName : session.actorName;
+        pushNotification(
+          db,
+          target.id,
+          `${requesterName} requested your ${data.payload.field === "phone" ? "phone number" : "email"}`,
+          `Reason: ${data.payload.reason}. Reply to them directly, or set this detail to "Public" in your Privacy settings to share it in the directory going forward.`,
+          "In-App"
+        );
+        return commitDb(db, session, { ok: true }, req);
       }
 
       case "submit_achievement": {

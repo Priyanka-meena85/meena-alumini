@@ -18,6 +18,7 @@ import {
   ExternalLink,
   Search,
   Sparkles,
+  Share2,
 } from "lucide-react";
 import { usePlatform } from "@/components/PlatformContext";
 import { QrCodeMatrix } from "@/components/QrCodeMatrix";
@@ -53,7 +54,7 @@ interface ResumeTicket {
 }
 
 export default function OpportunitiesPage() {
-  const { db, activeMemberId, mutatePlatform, notify } = usePlatform();
+  const { db, activeMemberId, mutatePlatform, notify, session } = usePlatform();
 
   const activeMember = useMemo(
     () => db.members.find((m) => m.id === activeMemberId),
@@ -76,6 +77,7 @@ export default function OpportunitiesPage() {
   const [jobSummary, setJobSummary] = useState("");
   const [jobError, setJobError] = useState<string | null>(null);
   const [isPostingJob, setIsPostingJob] = useState(false);
+  const [expressingInterestJobId, setExpressingInterestJobId] = useState<string | null>(null);
 
   // Resume Review Drawer state
   const [resumeDrawerOpen, setResumeDrawerOpen] = useState(false);
@@ -157,6 +159,7 @@ export default function OpportunitiesPage() {
       location: jobLocation.trim(),
       experience: jobExp,
       postedBy: jobPostedBy.trim(),
+      ...(session?.kind === "member" ? { referrerMemberId: session.memberId } : {}),
       deadline: jobDeadline,
       applySummary: jobSummary.trim(),
     });
@@ -172,6 +175,22 @@ export default function OpportunitiesPage() {
     } else {
       setJobError(res.error ?? "Failed to post opportunity.");
     }
+  };
+
+  const handleExpressInterest = async (jobId: string) => {
+    setExpressingInterestJobId(jobId);
+    const res = await mutatePlatform("express_job_interest", { jobId, message: "" });
+    setExpressingInterestJobId(null);
+    if (res.ok) {
+      notify("Interest sent to the poster.");
+    }
+  };
+
+  const handleShareEventWhatsApp = (ev: AssociationEvent) => {
+    const text = `📅 ${ev.title}\n${ev.date} · ${ev.time}\n${ev.venue} (${ev.mode})\n${
+      ev.description ? ev.description.slice(0, 120) : ""
+    }\nVia GT ECA Meena Association.`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
   };
 
   const openResumeDrawer = (targetRole?: string) => {
@@ -548,15 +567,48 @@ export default function OpportunitiesPage() {
               </div>
 
               <div className="mt-5 pt-4 border-t border-navy/10 flex flex-wrap items-center justify-between gap-3">
-                <span className="text-[11px] font-semibold text-navy/60">Ref ID: {job.id}</span>
-                <button
-                  type="button"
-                  onClick={() => openResumeDrawer(`${job.title} (${job.organization})`)}
-                  className="btn-outline-navy px-3.5 py-1.5 rounded-md text-xs inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  Request Referral / Resume Review
-                  <ArrowRight className="w-3 h-3" />
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-semibold text-navy/60">Ref ID: {job.id}</span>
+                  {job.interests && job.interests.length > 0 && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-ivory-soft border border-navy/15 text-[11px] font-semibold text-navy">
+                      {job.interests.length} alumni interested
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {session?.kind === "member" ? (
+                    job.interests?.some((i) => i.memberId === session.memberId) ? (
+                      <span className="px-3.5 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 bg-ivory-soft border border-navy/15 text-navy/50">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-navy/40" />
+                        Interest Sent
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleExpressInterest(job.id)}
+                        disabled={expressingInterestJobId === job.id}
+                        className="btn-outline-navy px-3.5 py-1.5 rounded-md text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                      >
+                        {expressingInterestJobId === job.id ? "Sending..." : "I'm Interested"}
+                      </button>
+                    )
+                  ) : (
+                    <Link
+                      href="/portal/member"
+                      className="text-xs font-semibold text-gold-deep hover:underline underline-offset-4"
+                    >
+                      Sign in to express interest
+                    </Link>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => openResumeDrawer(`${job.title} (${job.organization})`)}
+                    className="btn-outline-navy px-3.5 py-1.5 rounded-md text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    Request Referral / Resume Review
+                    <ArrowRight className="w-3 h-3" />
+                  </button>
+                </div>
               </div>
             </article>
           ))}
@@ -643,6 +695,15 @@ export default function OpportunitiesPage() {
                     >
                       <QrCode className="w-4 h-4 text-gold" />
                       {alreadyRegistered ? "Register Another Seat" : "Register & Get QR Pass"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleShareEventWhatsApp(ev)}
+                      aria-label="Share on WhatsApp"
+                      title="Share on WhatsApp"
+                      className="btn-outline-navy py-2.5 px-3 rounded-md text-xs inline-flex items-center justify-center shrink-0 cursor-pointer"
+                    >
+                      <Share2 className="w-3.5 h-3.5 text-gold-deep" />
                     </button>
                     <Link
                       href={`/events/${encodeURIComponent(ev.id)}`}

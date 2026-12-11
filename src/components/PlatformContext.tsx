@@ -48,6 +48,8 @@ interface PlatformContextValue {
     identifier: string,
     secretOrOpts: string | { password?: string }
   ) => Promise<{ ok: boolean; error?: string }>;
+  requestMemberOtp: (identifier: string) => Promise<{ ok: boolean; error?: string; message?: string }>;
+  loginMemberWithOtp: (identifier: string, otp: string) => Promise<{ ok: boolean; error?: string }>;
   loginWithGoogle: (
     targetPortal: "member" | "admin"
   ) => Promise<{ ok: boolean; error?: string; session?: ClientSession; member?: Member }>;
@@ -347,6 +349,50 @@ export function PlatformProvider({
     [applyDb, refreshDb]
   );
 
+  const requestMemberOtp = useCallback(async (identifier: string) => {
+    try {
+      const res = await fetch("/api/auth/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "member_otp_request", identifier: identifier.trim() }),
+      });
+      const json = (await res.json()) as { ok?: boolean; error?: string; message?: string };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || "Could not send OTP." };
+      }
+      return { ok: true, message: json.message };
+    } catch {
+      return { ok: false, error: "Network error while requesting OTP." };
+    }
+  }, []);
+
+  const loginMemberWithOtp = useCallback(
+    async (identifier: string, otp: string) => {
+      try {
+        const res = await fetch("/api/auth/session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mode: "member_login_otp", identifier: identifier.trim(), otp: otp.trim() }),
+        });
+        const json = (await res.json()) as { ok?: boolean; error?: string; session?: ClientSession };
+        if (!res.ok || !json.ok) {
+          return { ok: false, error: json.error || "OTP sign-in failed." };
+        }
+        const nextSession = json.session ?? null;
+        setSession(nextSession);
+        setSessionLoaded(true);
+        if (nextSession?.kind === "member") {
+          setActiveMemberId(nextSession.memberId);
+        }
+        await refreshDb(nextSession);
+        return { ok: true };
+      } catch {
+        return { ok: false, error: "Network error during OTP sign-in." };
+      }
+    },
+    [refreshDb]
+  );
+
   const signupMember = useCallback(
     async (payload: Record<string, unknown>) => {
       try {
@@ -499,6 +545,8 @@ export function PlatformProvider({
         refreshSession,
         loginAdmin,
         loginMember,
+        requestMemberOtp,
+        loginMemberWithOtp,
         loginWithGoogle,
         signupMember,
         setMemberPassword,

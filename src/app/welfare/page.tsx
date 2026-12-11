@@ -22,6 +22,7 @@ import {
   GraduationCap,
 } from "lucide-react";
 import { usePlatform } from "@/components/PlatformContext";
+import BloodRequestBoard from "@/components/BloodRequestBoard";
 import { UI_COPY } from "@/lib/i18n";
 import { Member, WelfareRequest } from "@/lib/types";
 
@@ -1137,6 +1138,26 @@ export default function WelfarePage() {
             </form>
           </div>
         </div>
+      </section>
+
+      {/* 6. Urgent Blood Request Board */}
+      <section id="blood-requests" className="max-w-7xl mx-auto px-4 sm:px-6 pb-14 space-y-6">
+        <div className="space-y-1.5">
+          <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-gold-deep">
+            <Droplets className="w-4 h-4" />
+            <span>Urgent Need Right Now</span>
+          </div>
+          <h2 className="font-editorial text-2xl sm:text-3xl font-bold text-navy">
+            Live Blood Request Board
+          </h2>
+          <p className="text-sm text-navy/75 max-w-2xl">
+            Beyond the voluntary donor directory above, post a real-time urgent blood requirement
+            here — matching registered donors are notified automatically, and any alumnus can
+            respond or broadcast the alert further.
+          </p>
+        </div>
+
+        <BloodRequestBoard />
       </section>
     </div>
   );

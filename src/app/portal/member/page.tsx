@@ -187,6 +187,8 @@ export default function MemberPortalPage() {
     language,
     loginWithGoogle,
     loginMember,
+    requestMemberOtp,
+    loginMemberWithOtp,
     signupMember,
     setMemberPassword,
     sendPasswordReset,
@@ -212,6 +214,14 @@ export default function MemberPortalPage() {
   const [loginPassword, setLoginPassword] = useState("");
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [loginBusy, setLoginBusy] = useState(false);
+
+  // Sign In Method Switcher (Password vs Mobile OTP)
+  const [signinMethod, setSigninMethod] = useState<"password" | "otp">("password");
+  const [otpIdentifier, setOtpIdentifier] = useState("");
+  const [otpCode, setOtpCode] = useState("");
+  const [otpRequested, setOtpRequested] = useState(false);
+  const [otpSendBusy, setOtpSendBusy] = useState(false);
+  const [otpVerifyBusy, setOtpVerifyBusy] = useState(false);
 
   // Forgot Password Inline Action State
   const [showForgotPassword, setShowForgotPassword] = useState(false);
@@ -275,6 +285,8 @@ export default function MemberPortalPage() {
     isBloodDonor: false,
     bloodGroup: "",
     privacyPublicDirectory: true,
+    phoneVisibility: "on_request" as "public" | "on_request",
+    emailVisibility: "on_request" as "public" | "on_request",
   });
   const [voteBusyPollId, setVoteBusyPollId] = useState<string | null>(null);
 
@@ -347,6 +359,8 @@ export default function MemberPortalPage() {
       isBloodDonor: Boolean(activeMember.isBloodDonor),
       bloodGroup: activeMember.bloodGroup || "",
       privacyPublicDirectory: activeMember.privacyPublicDirectory,
+      phoneVisibility: activeMember.phoneVisibility || "on_request",
+      emailVisibility: activeMember.emailVisibility || "on_request",
     });
   }, [activeMember]);
 
@@ -504,6 +518,61 @@ export default function MemberPortalPage() {
     setShowForgotPassword(false);
     setActiveTab("overview");
     notify("Signed in to your Member & Student Portal.");
+  };
+
+  const handleRequestOtp = async () => {
+    setAuthError(null);
+    setAuthNotice(null);
+
+    const identifier = otpIdentifier.trim();
+    if (!identifier) {
+      setAuthError("Please enter your registered Mobile Number or Member ID.");
+      return;
+    }
+
+    setOtpSendBusy(true);
+    const res = await requestMemberOtp(identifier);
+    setOtpSendBusy(false);
+
+    if (!res.ok) {
+      setAuthError(res.error || "Unable to send OTP. Please verify your Mobile Number / Member ID.");
+      return;
+    }
+
+    setOtpRequested(true);
+    setAuthNotice(res.message || "OTP sent. Please enter the passcode to continue.");
+  };
+
+  const handleVerifyOtpSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthNotice(null);
+
+    const identifier = otpIdentifier.trim();
+    const otp = otpCode.trim();
+    if (!identifier) {
+      setAuthError("Please enter your registered Mobile Number or Member ID.");
+      return;
+    }
+    if (!otp) {
+      setAuthError("Please enter the OTP sent to you.");
+      return;
+    }
+
+    setOtpVerifyBusy(true);
+    const res = await loginMemberWithOtp(identifier, otp);
+    setOtpVerifyBusy(false);
+
+    if (!res.ok) {
+      setAuthError(res.error || "Invalid or expired OTP. Please try again.");
+      return;
+    }
+
+    setOtpIdentifier("");
+    setOtpCode("");
+    setOtpRequested(false);
+    setActiveTab("overview");
+    notify("Signed in via Mobile OTP.");
   };
 
   const handleForgotPasswordOpen = () => {
@@ -680,6 +749,8 @@ export default function MemberPortalPage() {
       isBloodDonor: editForm.isBloodDonor,
       bloodGroup: editForm.bloodGroup.trim() || undefined,
       privacyPublicDirectory: editForm.privacyPublicDirectory,
+      phoneVisibility: editForm.phoneVisibility,
+      emailVisibility: editForm.emailVisibility,
     };
     if (editForm.phone.trim()) updates.phone = editForm.phone.trim();
     if (editForm.email.trim()) updates.email = editForm.email.trim();
@@ -983,6 +1054,106 @@ export default function MemberPortalPage() {
               {/* TAB A: SIGN IN */}
               {authTab === "signin" && (
                 <div className="space-y-5">
+                  {/* Sign In Method Switcher: Password vs Mobile OTP */}
+                  <div
+                    className="grid grid-cols-2 rounded-xl bg-ivory-soft p-1 border border-navy/15"
+                    role="tablist"
+                    aria-label="Sign-in method"
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={signinMethod === "password"}
+                      onClick={() => {
+                        setSigninMethod("password");
+                        setAuthError(null);
+                        setAuthNotice(null);
+                      }}
+                      className={`py-2 px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                        signinMethod === "password" ? "bg-navy text-gold shadow-sm" : "text-navy/75 hover:text-navy"
+                      }`}
+                    >
+                      Password
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={signinMethod === "otp"}
+                      onClick={() => {
+                        setSigninMethod("otp");
+                        setAuthError(null);
+                        setAuthNotice(null);
+                      }}
+                      className={`py-2 px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                        signinMethod === "otp" ? "bg-navy text-gold shadow-sm" : "text-navy/75 hover:text-navy"
+                      }`}
+                    >
+                      Mobile OTP
+                    </button>
+                  </div>
+
+                  {signinMethod === "otp" ? (
+                    <div className="space-y-4">
+                      <form onSubmit={handleVerifyOtpSubmit} className="space-y-4">
+                        <div>
+                          <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
+                            Mobile Number or Member ID *
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={otpIdentifier}
+                            onChange={(e) => setOtpIdentifier(e.target.value)}
+                            placeholder="e.g., 98290 00000 or SGM-2022-0449"
+                            className="w-full bg-ivory border border-navy/25 rounded-lg px-3.5 py-2.5 text-sm text-navy placeholder:text-navy/45 focus:outline-none focus:border-gold"
+                          />
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={otpSendBusy}
+                          onClick={() => void handleRequestOtp()}
+                          className="w-full btn-navy py-2.5 px-5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                        >
+                          {otpSendBusy ? "Sending OTP..." : otpRequested ? "Resend OTP" : "Send OTP"}
+                        </button>
+
+                        {otpRequested && (
+                          <div>
+                            <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
+                              Enter OTP *
+                            </label>
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              required
+                              maxLength={10}
+                              value={otpCode}
+                              onChange={(e) => setOtpCode(e.target.value)}
+                              placeholder="Enter the passcode"
+                              className="w-full bg-ivory border border-navy/25 rounded-lg px-3.5 py-2.5 text-sm text-navy placeholder:text-navy/45 focus:outline-none focus:border-gold"
+                            />
+                            <p className="text-[11px] text-navy/60 mt-1.5 leading-relaxed">
+                              Demo mode — enter the passcode your Association office shared with you (default demo
+                              code unless an administrator configured one).
+                            </p>
+                          </div>
+                        )}
+
+                        {otpRequested && (
+                          <button
+                            type="submit"
+                            disabled={otpVerifyBusy}
+                            className="w-full btn-gold py-3 px-5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                          >
+                            <Lock className="w-4 h-4" />
+                            {otpVerifyBusy ? "Verifying..." : "Verify & Sign In"}
+                          </button>
+                        )}
+                      </form>
+                    </div>
+                  ) : (
+                  <>
                   <form onSubmit={handleSignInSubmit} className="space-y-4">
                     <div>
                       <label className="block text-xs font-bold uppercase tracking-wider text-navy/75 mb-1.5">
@@ -1080,6 +1251,8 @@ export default function MemberPortalPage() {
                         </button>
                       </div>
                     </form>
+                  )}
+                  </>
                   )}
                 </div>
               )}
@@ -2253,6 +2426,50 @@ export default function MemberPortalPage() {
                         Show my name, batch, and role in the Public Alumni Directory (phone/email remain private)
                       </span>
                     </label>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-ivory-soft p-3 rounded-lg border border-navy/12">
+                      <div>
+                        <label className="block text-[11px] font-bold uppercase tracking-wider text-navy/70 mb-1">
+                          Phone Number Visibility
+                        </label>
+                        <select
+                          value={editForm.phoneVisibility}
+                          onChange={(e) =>
+                            setEditForm({
+                              ...editForm,
+                              phoneVisibility: e.target.value as "public" | "on_request",
+                            })
+                          }
+                          className="w-full bg-ivory border border-navy/20 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                        >
+                          <option value="public">Public in Directory</option>
+                          <option value="on_request">Share Only On Request</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold uppercase tracking-wider text-navy/70 mb-1">
+                          Email Visibility
+                        </label>
+                        <select
+                          value={editForm.emailVisibility}
+                          onChange={(e) =>
+                            setEditForm({
+                              ...editForm,
+                              emailVisibility: e.target.value as "public" | "on_request",
+                            })
+                          }
+                          className="w-full bg-ivory border border-navy/20 rounded-lg px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold"
+                        >
+                          <option value="public">Public in Directory</option>
+                          <option value="on_request">Share Only On Request</option>
+                        </select>
+                      </div>
+                      <p className="sm:col-span-2 text-[11px] text-navy/60 leading-relaxed">
+                        &quot;Public in Directory&quot; shows your real number/email to other signed-in members.
+                        &quot;Share Only On Request&quot; keeps it masked — other members can send you a contact
+                        request instead, and you can reply directly or switch this to Public later.
+                      </p>
+                    </div>
 
                     <div className="flex items-center justify-end gap-3 pt-2">
                       <button

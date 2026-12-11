@@ -20,10 +20,13 @@ import {
   Lock,
   Sparkles,
   ArrowRight,
+  Phone,
+  Mail,
 } from "lucide-react";
 import { usePlatform } from "@/components/PlatformContext";
 import { CommunityPitchFeed } from "@/components/CommunityPitchFeed";
 import { ChaptersAndLeaderboard } from "@/components/ChaptersAndLeaderboard";
+import { HelpDeskBoard } from "@/components/HelpDeskBoard";
 import { UI_COPY } from "@/lib/i18n";
 import { MemberProfessionGroup, MentorProfile } from "@/lib/types";
 
@@ -67,7 +70,7 @@ const MSME_HIGHLIGHTS = [
 ];
 
 export default function CommunityPage() {
-  const { db, activeMemberId, language, mutatePlatform, notify } = usePlatform();
+  const { db, activeMemberId, language, mutatePlatform, notify, session } = usePlatform();
   const ct = UI_COPY[language].pages.community;
 
   const activeMember = useMemo(
@@ -80,8 +83,60 @@ export default function CommunityPage() {
   const [professionFilter, setProfessionFilter] = useState<"All" | MemberProfessionGroup>("All");
   const [batchFilter, setBatchFilter] = useState<string>("All");
   const [locationFilter, setLocationFilter] = useState<string>("All");
+  const [orgFilter, setOrgFilter] = useState("");
   const [directoryPage, setDirectoryPage] = useState(1);
   const DIRECTORY_PAGE_SIZE = 24;
+
+  // Contact-request state (per member+field, local to this page session)
+  const [contactRequests, setContactRequests] = useState<Record<string, boolean>>({});
+  const [contactRequestBusy, setContactRequestBusy] = useState<Record<string, boolean>>({});
+
+  const handleRequestContact = async (memberId: string, field: "phone" | "email") => {
+    const key = `${memberId}:${field}`;
+    if (contactRequests[key] || contactRequestBusy[key]) return;
+    setContactRequestBusy((prev) => ({ ...prev, [key]: true }));
+    const res = await mutatePlatform("request_contact_share", {
+      targetMemberId: memberId,
+      field,
+      reason: "Alumni directory contact request",
+    });
+    setContactRequestBusy((prev) => ({ ...prev, [key]: false }));
+    if (res.ok) {
+      setContactRequests((prev) => ({ ...prev, [key]: true }));
+      notify("Contact request sent.");
+    }
+  };
+
+  const renderContactAction = (member: (typeof publicMembers)[number], field: "phone" | "email") => {
+    if (!session) {
+      return (
+        <Link
+          href="/portal/member"
+          className="text-navy hover:text-gold-deep underline underline-offset-4 font-medium"
+        >
+          Sign in to request contact
+        </Link>
+      );
+    }
+    const isOwnCard = session.kind === "member" && session.memberId === member.id;
+    if (isOwnCard) {
+      return <span className="text-navy/55">Private · visible to you only</span>;
+    }
+    const key = `${member.id}:${field}`;
+    if (contactRequests[key]) {
+      return <span className="text-navy/55 font-medium">Request Sent</span>;
+    }
+    return (
+      <button
+        type="button"
+        disabled={contactRequestBusy[key]}
+        onClick={() => handleRequestContact(member.id, field)}
+        className="text-gold-deep hover:text-navy underline underline-offset-4 font-semibold cursor-pointer disabled:opacity-60"
+      >
+        {contactRequestBusy[key] ? "Sending..." : field === "phone" ? "Request Phone" : "Request Email"}
+      </button>
+    );
+  };
 
   // Mentorship filters & booking modal
   const [specializationFilter, setSpecializationFilter] = useState<"All" | MentorProfile["specialization"]>("All");
@@ -118,10 +173,12 @@ export default function CommunityPage() {
 
   const filteredMembers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const org = orgFilter.trim().toLowerCase();
     return publicMembers.filter((m) => {
       if (professionFilter !== "All" && m.professionGroup !== professionFilter) return false;
       if (batchFilter !== "All" && m.batchYear !== batchFilter) return false;
       if (locationFilter !== "All" && `${m.city}, ${m.state}` !== locationFilter) return false;
+      if (org && !m.organization.toLowerCase().includes(org)) return false;
       if (!q) return true;
       const haystack = [
         m.id,
@@ -139,7 +196,7 @@ export default function CommunityPage() {
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [publicMembers, professionFilter, batchFilter, locationFilter, searchQuery]);
+  }, [publicMembers, professionFilter, batchFilter, locationFilter, orgFilter, searchQuery]);
 
   const totalDirectoryPages = Math.max(1, Math.ceil(filteredMembers.length / DIRECTORY_PAGE_SIZE));
   const safeDirectoryPage = Math.min(directoryPage, totalDirectoryPages);
@@ -276,6 +333,9 @@ export default function CommunityPage() {
             <a href="#startups" className="btn-outline-ivory px-4 py-2 rounded-md text-xs inline-flex items-center gap-1.5">
               Startup & MSME Showcase
             </a>
+            <a href="#help-desk" className="btn-outline-ivory px-4 py-2 rounded-md text-xs inline-flex items-center gap-1.5">
+              Help & Support Desk
+            </a>
             <Link
               href="/portal/member"
               className="px-4 py-2 rounded-md text-xs font-semibold text-gold hover:underline underline-offset-4 inline-flex items-center gap-1"
@@ -336,7 +396,7 @@ export default function CommunityPage() {
         {/* Filter Bar */}
         <div className="card-ivory-elevated rounded-2xl p-5 mb-8 space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-            <div className="md:col-span-5 relative">
+            <div className="md:col-span-4 relative">
               <Search className="w-4 h-4 text-navy/50 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -347,6 +407,20 @@ export default function CommunityPage() {
                 }}
                 placeholder="Search by name, organization, address, branch, batch, or ID..."
                 className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-ivory border border-navy/20 text-sm text-navy placeholder:text-navy/45 focus:outline-none focus:border-gold"
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <input
+                type="text"
+                value={orgFilter}
+                onChange={(e) => {
+                  setOrgFilter(e.target.value);
+                  setDirectoryPage(1);
+                }}
+                placeholder="Company / Organization"
+                aria-label="Filter by company or organization"
+                className="w-full px-3.5 py-2.5 rounded-lg bg-ivory border border-navy/20 text-sm text-navy placeholder:text-navy/45 focus:outline-none focus:border-gold"
               />
             </div>
 
@@ -386,7 +460,7 @@ export default function CommunityPage() {
               </select>
             </div>
 
-            <div className="md:col-span-3">
+            <div className="md:col-span-2">
               <select
                 value={locationFilter}
                 onChange={(e) => {
@@ -445,6 +519,7 @@ export default function CommunityPage() {
                 setBatchFilter("All");
                 setProfessionFilter("All");
                 setLocationFilter("All");
+                setOrgFilter("");
                 setDirectoryPage(1);
               }}
               className="btn-outline-navy px-4 py-2 rounded-md text-xs mt-4 cursor-pointer"
@@ -515,6 +590,22 @@ export default function CommunityPage() {
                         <span>
                           {member.category} · ID {member.id}
                         </span>
+                      </p>
+                      <p className="flex items-center gap-2">
+                        <Phone className="w-3.5 h-3.5 text-gold-deep shrink-0" />
+                        {member.phone === "Verified" ? (
+                          renderContactAction(member, "phone")
+                        ) : (
+                          <span>{member.phone}</span>
+                        )}
+                      </p>
+                      <p className="flex items-center gap-2">
+                        <Mail className="w-3.5 h-3.5 text-gold-deep shrink-0" />
+                        {member.email === "masked@ecameena.org" ? (
+                          renderContactAction(member, "email")
+                        ) : (
+                          <span className="truncate">{member.email}</span>
+                        )}
                       </p>
                     </div>
 
@@ -731,6 +822,23 @@ export default function CommunityPage() {
             </div>
           </div>
         </div>
+      </section>
+
+      {/* 2b. Peer-to-Peer Help & Support Desk */}
+      <section id="help-desk" className="py-14 max-w-7xl mx-auto px-4 sm:px-6">
+        <div className="mb-8">
+          <span className="text-xs font-bold uppercase tracking-[0.16em] text-gold-deep">
+            Community-Powered Assistance
+          </span>
+          <h2 className="font-editorial text-2xl sm:text-3xl font-bold mt-1">
+            Help &amp; Support Desk
+          </h2>
+          <p className="text-sm text-navy/75 mt-1.5 max-w-2xl">
+            Post a request — relocation advice, a medical referral, mentorship, or anything else — and any alumnus
+            can respond directly. This is separate from the formal Welfare Committee aid process.
+          </p>
+        </div>
+        <HelpDeskBoard />
       </section>
 
       {/* 3. Entrepreneurship & Startup Showcase */}

@@ -7,6 +7,7 @@ import {
   hashPasswordScrypt,
   verifyAdminMfa,
   verifyAdminPasscode,
+  verifyMemberOtp,
   verifyPasswordScrypt,
 } from "@/lib/auth";
 import { verifyFirebaseIdToken } from "@/lib/firebase-server";
@@ -16,9 +17,26 @@ import { getStrictCorsHeaders, sanitizePayloadStrings, verifySameOrigin } from "
 import { computeProfileCompletion } from "@/lib/seed-data";
 import { appendAuditLog, nowIstString, pushNotification, readDatabase, writeDatabase } from "@/lib/store";
 import { sendTransactionalEmail } from "@/lib/mailer";
-import { AdminRole, Member } from "@/lib/types";
+import { AdminRole, Member, PlatformDatabase } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
+
+function findMemberByIdentifier(db: PlatformDatabase, identifier: string) {
+  const rawTrimmed = identifier.trim().toLowerCase();
+  const cleaned = identifier.replace(/\s+/g, "").toLowerCase();
+  const digits = identifier.replace(/\D/g, "").slice(-10);
+  return db.members.find((m) => {
+    const phoneDigitsList = m.phone
+      .split(",")
+      .map((p) => p.replace(/\D/g, "").slice(-10))
+      .filter((p) => p.length >= 8);
+    return (
+      m.id.toLowerCase() === cleaned ||
+      (m.email && m.email.toLowerCase() === rawTrimmed) ||
+      (digits.length >= 8 && phoneDigitsList.includes(digits))
+    );
+  });
+}
 
 function parseEmailList(raw: string | undefined): string[] {
   if (!raw) return [];
@@ -67,6 +85,17 @@ const memberLoginSchema = z.object({
   password: z.string().min(1).max(120),
 });
 
+const memberOtpRequestSchema = z.object({
+  mode: z.literal("member_otp_request"),
+  identifier: z.string().min(2).max(120),
+});
+
+const memberOtpLoginSchema = z.object({
+  mode: z.literal("member_login_otp"),
+  identifier: z.string().min(2).max(120),
+  otp: z.string().min(3).max(10),
+});
+
 const memberSignupSchema = z.object({
   mode: z.literal("member_signup"),
   fullName: z.string().min(2).max(100),
@@ -100,6 +129,8 @@ const loginUnion = z.discriminatedUnion("mode", [
   adminLoginSchema,
   firebaseOAuthSchema,
   memberLoginSchema,
+  memberOtpRequestSchema,
+  memberOtpLoginSchema,
   memberSignupSchema,
   memberSetPasswordSchema,
 ]);
@@ -520,23 +551,56 @@ export async function POST(req: NextRequest) {
     return res;
   }
 
+  if (data.mode === "member_otp_request") {
+    const db = await readDatabase();
+    const member = findMemberByIdentifier(db, data.identifier);
+    if (!member) {
+      return NextResponse.json({ error: "No matching account found for that mobile number or Member ID." }, { status: 404 });
+    }
+    if (member.status === "Blocked" || member.status === "Suspended" || member.status === "Deactivated") {
+      return NextResponse.json(
+        { error: `Your account (${member.id}) is currently ${member.status}. Contact Association Governance.` },
+        { status: 403 }
+      );
+    }
+    // Demo OTP dispatch: a real deployment would trigger an SMS gateway here.
+    return NextResponse.json(
+      { ok: true, message: `A one-time passcode has been sent to the mobile number on file for ${member.id}.` },
+      { headers: { "Cache-Control": "no-store, max-age=0", ...getStrictCorsHeaders(req) } }
+    );
+  }
+
+  if (data.mode === "member_login_otp") {
+    const db = await readDatabase();
+    const member = findMemberByIdentifier(db, data.identifier);
+    if (!member) {
+      return NextResponse.json({ error: "No matching account found for that mobile number or Member ID." }, { status: 404 });
+    }
+    if (member.status === "Blocked" || member.status === "Suspended" || member.status === "Deactivated") {
+      return NextResponse.json(
+        { error: `Your account (${member.id}) is currently ${member.status}. Contact Association Governance.` },
+        { status: 403 }
+      );
+    }
+    if (!verifyMemberOtp(data.otp)) {
+      return NextResponse.json({ error: "Invalid or expired OTP. Please request a new one." }, { status: 401 });
+    }
+    const sessionData = {
+      kind: "member" as const,
+      memberId: member.id,
+      fullName: member.fullName,
+    };
+    const res = NextResponse.json(
+      { ok: true, authenticated: true, session: sessionData },
+      { headers: { "Cache-Control": "no-store, max-age=0", ...getStrictCorsHeaders(req) } }
+    );
+    attachSessionCookie(res, sessionData);
+    return res;
+  }
+
   // member_login (strict email / ID / phone + password verification; no 1-click bypass)
   const db = await readDatabase();
-  const rawTrimmed = data.identifier.trim().toLowerCase();
-  const cleaned = data.identifier.replace(/\s+/g, "").toLowerCase();
-  const digits = data.identifier.replace(/\D/g, "").slice(-10);
-
-  const member = db.members.find((m) => {
-    const phoneDigitsList = m.phone
-      .split(",")
-      .map((p) => p.replace(/\D/g, "").slice(-10))
-      .filter((p) => p.length >= 8);
-    return (
-      m.id.toLowerCase() === cleaned ||
-      (m.email && m.email.toLowerCase() === rawTrimmed) ||
-      (digits.length >= 8 && phoneDigitsList.includes(digits))
-    );
-  });
+  const member = findMemberByIdentifier(db, data.identifier);
 
   if (!member) {
     return NextResponse.json({ error: "No matching account found for that email or Member ID." }, { status: 404 });

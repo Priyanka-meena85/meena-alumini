@@ -67,6 +67,8 @@ export function hydrateDatabase(rawDb: Partial<PlatformDatabase>): PlatformDatab
       degree: m.degree || "B.Tech",
       mobileVerified: typeof m.mobileVerified === "boolean" ? m.mobileVerified : Boolean(m.phone?.trim()),
       emailVerified: typeof m.emailVerified === "boolean" ? m.emailVerified : Boolean(m.email?.trim()),
+      phoneVisibility: m.phoneVisibility === "public" ? "public" : "on_request",
+      emailVisibility: m.emailVisibility === "public" ? "public" : "on_request",
       history:
         Array.isArray(m.history) && m.history.length > 0
           ? m.history
@@ -84,6 +86,12 @@ export function hydrateDatabase(rawDb: Partial<PlatformDatabase>): PlatformDatab
     members,
     pitches: Array.isArray(rawDb.pitches) ? rawDb.pitches : seed.pitches,
     polls: Array.isArray(rawDb.polls) ? rawDb.polls : seed.polls,
+    opportunities: (Array.isArray(rawDb.opportunities) ? rawDb.opportunities : seed.opportunities).map((o) => ({
+      ...o,
+      interests: Array.isArray(o.interests) ? o.interests : [],
+    })),
+    helpRequests: Array.isArray(rawDb.helpRequests) ? rawDb.helpRequests : seed.helpRequests,
+    bloodRequests: Array.isArray(rawDb.bloodRequests) ? rawDb.bloodRequests : seed.bloodRequests,
     expenses: rawDb.expenses ?? seed.expenses,
     notifications: rawDb.notifications ?? seed.notifications,
     complaints: rawDb.complaints ?? seed.complaints,

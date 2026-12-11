@@ -1,5 +1,5 @@
 import { AuthSession } from "./auth";
-import { Member, PlatformDatabase } from "./types";
+import { BloodRequest, Member, PlatformDatabase } from "./types";
 
 function stripPasswordHash(m: Member): Member {
   if (!("passwordHash" in m) || m.passwordHash === undefined) return m;
@@ -12,14 +12,22 @@ function maskPublicMember(m: Member): Member {
   const clean = stripPasswordHash(m);
   return {
     ...clean,
-    email: "masked@ecameena.org",
-    phone: "Verified",
+    // Contact details stay hidden from every other viewer unless the member has
+    // explicitly opted their phone/email into "public" visibility; otherwise
+    // other members can only reach them via the in-app "Request Contact" flow.
+    email: m.emailVisibility === "public" ? clean.email : "masked@ecameena.org",
+    phone: m.phoneVisibility === "public" ? clean.phone : "Verified",
     dateOfBirth: undefined,
     academicPercentage: undefined,
     familyIncomeInr: undefined,
     rejectionReason: undefined,
     history: [],
   };
+}
+
+function maskBloodRequestContact(b: BloodRequest, canSeeContact: boolean): BloodRequest {
+  if (canSeeContact) return b;
+  return { ...b, contactPhone: "Sign in to the Member Portal to view the contact number" };
 }
 
 /**
@@ -39,6 +47,7 @@ export function sanitizeDatabaseForViewer(
   }
 
   const memberId = session?.kind === "member" ? session.memberId : null;
+  const bloodRequests = db.bloodRequests.map((b) => maskBloodRequestContact(b, Boolean(memberId)));
 
   const members = db.members
     .filter((m) => (memberId && m.id === memberId) || (m.status === "Approved" && m.privacyPublicDirectory))
@@ -80,6 +89,7 @@ export function sanitizeDatabaseForViewer(
     mentorshipBookings,
     eventRegistrations,
     donations,
+    bloodRequests,
     expenses: db.expenses,
     notifications,
     complaints,

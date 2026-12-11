@@ -125,6 +125,8 @@ export const SEED_DATABASE: PlatformDatabase = {
   scholarshipApplications: [],
   welfareRequests: [],
   opportunities: [],
+  helpRequests: [],
+  bloodRequests: [],
   mentors: derivedMentors,
   mentorshipBookings: [],
   events: [],

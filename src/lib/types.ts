@@ -54,6 +54,8 @@ export type ApprovalStatus =
   | "Blocked"
   | "Deactivated";
 
+export type ContactVisibility = "public" | "on_request";
+
 export interface MemberHistoryEntry {
   timestamp: string;
   actor: string;
@@ -100,6 +102,8 @@ export interface Member {
   isBloodDonor: boolean;
   bloodGroup?: string;
   privacyPublicDirectory: boolean;
+  phoneVisibility?: ContactVisibility;
+  emailVisibility?: ContactVisibility;
   bio: string;
   profileCompletion: number;
   history: MemberHistoryEntry[];
@@ -158,6 +162,14 @@ export interface WelfareRequest {
   privateConfidential: boolean;
 }
 
+export interface JobInterest {
+  id: string;
+  memberId: string;
+  memberName: string;
+  message: string;
+  createdAt: string;
+}
+
 export interface JobOpportunity {
   id: string;
   title: string;
@@ -170,6 +182,52 @@ export interface JobOpportunity {
   deadline: string;
   applySummary: string;
   isApproved: boolean;
+  interests: JobInterest[];
+}
+
+export interface HelpRequestReply {
+  id: string;
+  authorId: string;
+  authorName: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface HelpRequest {
+  id: string;
+  authorId: string;
+  authorName: string;
+  authorBatch: string;
+  category: "Relocation" | "Medical Advice" | "Mentorship" | "Career Guidance" | "General";
+  title: string;
+  description: string;
+  city: string;
+  status: "Open" | "Resolved";
+  createdAt: string;
+  replies: HelpRequestReply[];
+}
+
+export interface BloodRequestResponse {
+  id: string;
+  donorId: string;
+  donorName: string;
+  createdAt: string;
+}
+
+export interface BloodRequest {
+  id: string;
+  requesterId: string;
+  requesterName: string;
+  patientName: string;
+  bloodGroup: "A+" | "A-" | "B+" | "B-" | "AB+" | "AB-" | "O+" | "O-";
+  unitsNeeded: number;
+  city: string;
+  hospital: string;
+  urgency: "Standard" | "Urgent" | "Critical";
+  contactPhone: string;
+  status: "Open" | "Fulfilled";
+  createdAt: string;
+  responses: BloodRequestResponse[];
 }
 
 export interface MentorProfile {
@@ -383,6 +441,8 @@ export interface PlatformDatabase {
   scholarshipApplications: ScholarshipApplication[];
   welfareRequests: WelfareRequest[];
   opportunities: JobOpportunity[];
+  helpRequests: HelpRequest[];
+  bloodRequests: BloodRequest[];
   mentors: MentorProfile[];
   mentorshipBookings: MentorshipBooking[];
   events: AssociationEvent[];
