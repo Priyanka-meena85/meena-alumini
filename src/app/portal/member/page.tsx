@@ -1628,7 +1628,7 @@ export default function MemberPortalPage() {
                     <div className="flex items-center gap-2">
                       <a
                         href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(
-                          `${typeof window !== "undefined" ? window.location.origin : "https://meena-alumini.vercel.app"}/verify/${encodeURIComponent(activeMember.id)}`
+                          `${typeof window !== "undefined" ? window.location.origin : "https://eca-meena-alumini.vercel.app"}/verify/${encodeURIComponent(activeMember.id)}`
                         )}`}
                         target="_blank"
                         rel="noopener noreferrer"
@@ -1638,7 +1638,7 @@ export default function MemberPortalPage() {
                       </a>
                       <a
                         href={`https://wa.me/?text=${encodeURIComponent(
-                          `Verified Member of GT ECA Meena Educational & Welfare Association (${activeMember.id}): ${typeof window !== "undefined" ? window.location.origin : "https://meena-alumini.vercel.app"}/verify/${encodeURIComponent(activeMember.id)}`
+                          `Verified Member of GT ECA Meena Educational & Welfare Association (${activeMember.id}): ${typeof window !== "undefined" ? window.location.origin : "https://eca-meena-alumini.vercel.app"}/verify/${encodeURIComponent(activeMember.id)}`
                         )}`}
                         target="_blank"
                         rel="noopener noreferrer"

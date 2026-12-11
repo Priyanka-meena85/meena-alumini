@@ -10,7 +10,7 @@ export function getSiteUrl(): string {
       ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
       : "") ||
     (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "") ||
-    "https://meena-alumini.vercel.app";
+    "https://eca-meena-alumini.vercel.app";
 
   return configured.replace(/\/+$/, "");
 }
