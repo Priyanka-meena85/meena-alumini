@@ -201,7 +201,7 @@ export function CommunityPitchFeed() {
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.16em] text-gold-deep">
-            <Rocket className="w-3.5 h-3.5 text-saffron" />
+            <Rocket className="w-3.5 h-3.5 text-gold-deep" />
             Student, Freelancer &amp; Final-Year Startup Feed
           </span>
           <h2 className="font-editorial text-2xl sm:text-3xl font-bold text-navy mt-1">
@@ -247,7 +247,7 @@ export function CommunityPitchFeed() {
       {composerOpen && session && (
         <form
           onSubmit={handlePublishPitch}
-          className="card-ivory-elevated rounded-2xl p-6 space-y-5 border-t-4 border-t-saffron"
+          className="card-ivory-elevated rounded-2xl p-6 space-y-5 border-t-4 border-t-gold"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-navy/12 pb-3">
             <div>
@@ -469,7 +469,7 @@ export function CommunityPitchFeed() {
       {/* LinkedIn-Style Vertical Post Feed */}
       {filteredPitches.length === 0 ? (
         <div className="card-ivory rounded-2xl p-8 text-center space-y-3 border-dashed border-2 border-navy/20">
-          <Rocket className="w-8 h-8 text-saffron mx-auto" />
+          <Rocket className="w-8 h-8 text-gold-deep mx-auto" />
           <h3 className="font-editorial text-xl font-bold text-navy">
             No Pitches Published Yet — Launch the First One
           </h3>
@@ -536,7 +536,7 @@ export function CommunityPitchFeed() {
                     <span
                       className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
                         pitch.selectionStatus === "Supported" || pitch.selectionStatus === "Acquired / Hired"
-                          ? "bg-laurel text-white"
+                          ? "bg-navy text-gold"
                           : pitch.selectionStatus === "Shortlisted"
                           ? "bg-gold text-navy"
                           : "bg-navy/10 text-navy"
@@ -554,7 +554,7 @@ export function CommunityPitchFeed() {
 
                   <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
                     <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-ivory-soft border border-navy/12 font-semibold text-navy">
-                      <Briefcase className="w-3.5 h-3.5 text-saffron" />
+                      <Briefcase className="w-3.5 h-3.5 text-gold-deep" />
                       Seeking: {pitch.askType}
                     </span>
                     {typeof pitch.fundingGoalInr === "number" && pitch.fundingGoalInr > 0 && (
@@ -579,7 +579,7 @@ export function CommunityPitchFeed() {
                     <div className="rounded-xl bg-ivory-soft border border-gold/45 p-3.5 space-y-1.5">
                       <div className="flex items-center justify-between text-xs font-bold text-navy">
                         <span className="inline-flex items-center gap-1.5">
-                          <Award className="w-4 h-4 text-saffron" />
+                          <Award className="w-4 h-4 text-gold-deep" />
                           Startup Selection Rubric Score
                         </span>
                         <span className="text-gold-deep">
@@ -588,7 +588,7 @@ export function CommunityPitchFeed() {
                       </div>
                       <div className="w-full h-2 rounded-full bg-navy/10 overflow-hidden">
                         <div
-                          className="h-full bg-gradient-to-r from-navy via-sky to-gold"
+                          className="h-full bg-gold"
                           style={{ width: `${Math.min(100, pitch.startupScore)}%` }}
                         />
                       </div>
@@ -612,23 +612,23 @@ export function CommunityPitchFeed() {
                 {/* Alumni / Association Support Commitments */}
                 {pitch.endorsements.length > 0 && (
                   <div className="space-y-2 border-t border-navy/10 pt-3">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-laurel">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-gold-deep">
                       Alumni &amp; Association Backing ({pitch.endorsements.length})
                     </p>
                     {pitch.endorsements.map((end) => (
                       <div
                         key={end.id}
-                        className="rounded-xl bg-ivory-soft border border-laurel/35 p-3 text-xs flex items-start justify-between gap-3"
+                        className="rounded-xl bg-ivory-soft border border-gold/45 p-3 text-xs flex items-start justify-between gap-3"
                       >
                         <div>
                           <p className="font-bold text-navy flex items-center gap-1.5">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-laurel" />
+                            <CheckCircle2 className="w-3.5 h-3.5 text-gold-deep" />
                             {end.supporterName} ({end.supporterBatch}) · {end.actionType}
                           </p>
                           <p className="text-navy/80 mt-0.5">{end.note}</p>
                         </div>
                         {typeof end.amountInr === "number" && end.amountInr > 0 && (
-                          <span className="font-bold text-laurel shrink-0">
+                          <span className="font-bold text-navy shrink-0">
                             ₹{end.amountInr.toLocaleString("en-IN")}
                           </span>
                         )}

@@ -190,7 +190,7 @@ function formatInr(amount: number): string {
 }
 
 export default function EducationPage() {
-  const { db, activeMemberId, mutatePlatform, notify } = usePlatform();
+  const { db, language, activeMemberId, mutatePlatform, notify } = usePlatform();
 
   // Smart Scholarship Eligibility Finder State
   const [finderPercentage, setFinderPercentage] = useState<string>("76");
@@ -208,6 +208,7 @@ export default function EducationPage() {
   const [appPercentage, setAppPercentage] = useState<string>("76");
   const [appIncome, setAppIncome] = useState<string>("280000");
   const [statement, setStatement] = useState<string>("");
+  const [selectedDocNames, setSelectedDocNames] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [submittedReceipt, setSubmittedReceipt] = useState<ScholarshipApplication | null>(null);
@@ -322,6 +323,7 @@ export default function EducationPage() {
       percentage: pct,
       familyIncomeInr: inc,
       statement: statement.trim(),
+      documentsUploaded: selectedDocNames.length > 0 ? selectedDocNames : undefined,
     });
     setSubmitting(false);
 
@@ -334,6 +336,7 @@ export default function EducationPage() {
     if (app) {
       setSubmittedReceipt(app);
       setStatement("");
+      setSelectedDocNames([]);
       notify(`Scholarship application submitted · Receipt ${app.receiptCode}`);
     }
   };
@@ -381,10 +384,14 @@ export default function EducationPage() {
                 <span>Scholarships &amp; Study Tracks</span>
               </div>
               <h1 className="font-editorial text-3xl sm:text-5xl font-bold leading-tight text-ivory">
-                Education, Scholarships &amp; Learning Hub
+                {language === "hi"
+                  ? "शिक्षा, छात्रवृत्ति एवं अध्ययन केंद्र"
+                  : "Education, Scholarships & Learning Hub"}
               </h1>
               <p className="text-sm sm:text-base text-ivory/80 max-w-xl">
-                Check eligibility in seconds, apply online, and access GATE, RAS &amp; placement prep tracks.
+                {language === "hi"
+                  ? "मेधा एवं आवश्यकता छात्रवृत्ति पात्रता जांचें, ऑनलाइन आवेदन करें और GATE, RAS व करियर तैयारी संसाधन प्राप्त करें।"
+                  : "Check eligibility in seconds, apply online, and access GATE, RAS & placement prep tracks."}
               </p>
 
               <div className="flex flex-wrap gap-3 pt-2">
@@ -1264,12 +1271,30 @@ export default function EducationPage() {
                   />
                 </div>
 
-                <div className="p-3 rounded-xl bg-ivory-soft border border-navy/15 text-xs text-navy/75 flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-gold-deep shrink-0" />
-                  <span>
-                    Standard supporting documents (Marksheet & Income Declaration) are queued for
-                    Education Committee verification.
-                  </span>
+                <div className="p-3.5 rounded-xl bg-ivory-soft border border-navy/15 space-y-2 text-xs text-navy/80">
+                  <div className="flex items-center gap-2 font-semibold text-navy">
+                    <ShieldCheck className="w-4 h-4 text-gold-deep shrink-0" />
+                    <span>Attach Supporting Documents (Marksheet, Income Certificate, ID — PDF/JPG/PNG, max 5 MB each)</span>
+                  </div>
+                  <input
+                    type="file"
+                    multiple
+                    accept=".pdf,.jpg,.jpeg,.png"
+                    onChange={(e) => {
+                      const files = Array.from(e.target.files || []);
+                      const valid = files.filter((f) => f.size <= 5 * 1024 * 1024).slice(0, 6);
+                      if (valid.length < files.length) {
+                        notify("Files over 5 MB were skipped.");
+                      }
+                      setSelectedDocNames(valid.map((f) => `${f.name} (${Math.max(1, Math.round(f.size / 1024))} KB)`));
+                    }}
+                    className="block w-full text-xs text-navy file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-navy/25 file:text-xs file:font-semibold file:bg-ivory file:text-navy hover:file:bg-gold/20 cursor-pointer"
+                  />
+                  {selectedDocNames.length > 0 && (
+                    <p className="text-[11px] font-semibold text-gold-deep">
+                      Selected ({selectedDocNames.length}): {selectedDocNames.join(" · ")}
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex items-center justify-end gap-3 pt-2">

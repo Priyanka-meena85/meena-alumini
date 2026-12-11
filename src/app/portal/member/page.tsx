@@ -31,6 +31,7 @@ import {
   QrCode,
   Receipt,
   Save,
+  Share2,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -1543,6 +1544,36 @@ export default function MemberPortalPage() {
                       <Award className="w-4 h-4 text-gold" />
                       View &amp; Print Certificate
                     </button>
+                  </div>
+
+                  {/* Share Verified Credential on LinkedIn & WhatsApp */}
+                  <div className="no-print flex flex-wrap items-center justify-between gap-2 bg-ivory-soft border border-navy/12 rounded-xl px-4 py-2.5 text-xs">
+                    <span className="font-semibold text-navy/80 inline-flex items-center gap-1.5">
+                      <Share2 className="w-3.5 h-3.5 text-gold-deep" />
+                      Share Verified Credential:
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <a
+                        href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(
+                          `${typeof window !== "undefined" ? window.location.origin : "https://meena-alumini.vercel.app"}/verify/${encodeURIComponent(activeMember.id)}`
+                        )}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3 py-1 rounded-lg bg-navy text-ivory font-semibold hover:bg-navy-deep transition-colors"
+                      >
+                        LinkedIn
+                      </a>
+                      <a
+                        href={`https://wa.me/?text=${encodeURIComponent(
+                          `Verified Member of GT ECA Meena Educational & Welfare Association (${activeMember.id}): ${typeof window !== "undefined" ? window.location.origin : "https://meena-alumini.vercel.app"}/verify/${encodeURIComponent(activeMember.id)}`
+                        )}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3 py-1 rounded-lg border border-gold bg-gold/20 text-navy font-semibold hover:bg-gold/35 transition-colors"
+                      >
+                        WhatsApp
+                      </a>
+                    </div>
                   </div>
                 </>
               ) : (

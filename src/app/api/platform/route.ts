@@ -293,6 +293,7 @@ const applyScholarshipSchema = z.object({
     percentage: z.number().min(0).max(100),
     familyIncomeInr: z.number().min(0),
     statement: z.string().min(10),
+    documentsUploaded: z.array(z.string().min(1).max(120)).max(6).optional(),
   }),
 });
 
@@ -993,7 +994,10 @@ export async function POST(req: NextRequest) {
           percentage: data.payload.percentage,
           familyIncomeInr: data.payload.familyIncomeInr,
           statement: data.payload.statement,
-          documentsUploaded: ["Academic_Marksheet.pdf", "Income_Declaration.pdf"],
+          documentsUploaded:
+            data.payload.documentsUploaded && data.payload.documentsUploaded.length > 0
+              ? data.payload.documentsUploaded
+              : ["Academic_Marksheet.pdf", "Income_Declaration.pdf"],
           status: "Submitted" as const,
           submittedAt: new Date().toISOString().slice(0, 10),
           receiptCode: `RCPT-SCH-${suffix}`,

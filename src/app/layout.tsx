@@ -10,7 +10,7 @@ const siteUrl = getSiteUrl();
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#0B3270",
+  themeColor: "#142157",
 };
 
 export const metadata: Metadata = {
@@ -37,8 +37,8 @@ export const metadata: Metadata = {
     canonical: "/",
   },
   icons: {
-    icon: "/eca-logo.jpg",
-    apple: "/eca-logo.jpg",
+    icon: "/eca-logo.png",
+    apple: "/eca-logo.png",
   },
   openGraph: {
     type: "website",
@@ -48,21 +48,12 @@ export const metadata: Metadata = {
     description:
       "Scholarships, confidential student welfare, SANGAM-2026 verified alumni & student directory, career referrals, and audited fund transparency.",
     url: "/",
-    images: [
-      {
-        url: "/eca-logo.jpg",
-        width: 512,
-        height: 512,
-        alt: "GT ECA Meena Educational & Welfare Association Logo",
-      },
-    ],
   },
   twitter: {
     card: "summary_large_image",
     title: `${SITE_NAME} | Digital Platform`,
     description:
       "Scholarships, student welfare, SANGAM-2026 alumni network & audited fund transparency.",
-    images: ["/eca-logo.jpg"],
   },
   verification: {
     google: process.env.GOOGLE_SITE_VERIFICATION || undefined,
@@ -93,7 +84,7 @@ export default function RootLayout({
     name: SITE_NAME,
     alternateName: SITE_SHORT_NAME,
     url: siteUrl,
-    logo: `${siteUrl}/eca-logo.jpg`,
+    logo: `${siteUrl}/eca-logo.png`,
     description:
       "Educational upliftment, student scholarships, emergency welfare support, SANGAM-2026 alumni mentorship, and transparent community governance for GT ECA Meena Educational & Welfare Association.",
     address: {

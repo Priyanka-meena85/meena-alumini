@@ -222,6 +222,36 @@ export default function PublicVerifyPage() {
                   Issued {match.issueDate}
                 </span>
               </div>
+
+              {match.isVerified && (
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-navy/10 text-xs">
+                  <span className="font-semibold text-navy/75">
+                    Share official verification link:
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <a
+                      href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(
+                        `${typeof window !== "undefined" ? window.location.origin : "https://meena-alumini.vercel.app"}/verify/${encodeURIComponent(match.code)}`
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-1.5 rounded-lg bg-navy text-ivory font-semibold hover:bg-navy-deep"
+                    >
+                      Share on LinkedIn
+                    </a>
+                    <a
+                      href={`https://wa.me/?text=${encodeURIComponent(
+                        `Verified GT ECA Meena Credential (${match.code}): ${typeof window !== "undefined" ? window.location.origin : "https://meena-alumini.vercel.app"}/verify/${encodeURIComponent(match.code)}`
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-1.5 rounded-lg border border-gold bg-gold/20 text-navy font-semibold hover:bg-gold/35"
+                    >
+                      Share on WhatsApp
+                    </a>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         ) : decodedId ? (

@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { usePlatform } from "@/components/PlatformContext";
 import { QrCodeMatrix } from "@/components/QrCodeMatrix";
+import { ChaptersAndLeaderboard } from "@/components/ChaptersAndLeaderboard";
 import { DonationRecord } from "@/lib/types";
 
 const FUNDS: DonationRecord["fund"][] = [
@@ -192,13 +193,18 @@ export default function DonatePage() {
           </div>
         </div>
 
-        {/* Governance Note */}
+        {/* Governance & 80G Statutory Note */}
         <div className="rounded-xl bg-ivory-soft border border-gold/60 px-5 py-4 mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
             <Lock className="w-4 h-4 text-gold-deep shrink-0 mt-0.5" />
-            <p className="text-xs sm:text-sm text-navy/85 font-medium">
-              Only authorized &amp; anonymized financial summaries are published; verify receipts publicly.
-            </p>
+            <div className="text-xs sm:text-sm text-navy/85 space-y-1">
+              <p className="font-medium">
+                Only authorized &amp; anonymized financial summaries are published; verify every receipt publicly.
+              </p>
+              <p className="text-xs text-navy/65">
+                Statutory Disclosure: Consult the Office of the Treasurer for current 12A / 80G exemption certificate status and annual audit statements before claiming tax deductions.
+              </p>
+            </div>
           </div>
           <Link
             href="/verify"
@@ -206,6 +212,10 @@ export default function DonatePage() {
           >
             Verify Official Receipt <ExternalLink className="w-3.5 h-3.5" />
           </Link>
+        </div>
+
+        <div className="mb-10">
+          <ChaptersAndLeaderboard />
         </div>
 
         {/* Per-Fund Cards */}

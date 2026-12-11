@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { usePlatform } from "@/components/PlatformContext";
 import { CommunityPitchFeed } from "@/components/CommunityPitchFeed";
+import { ChaptersAndLeaderboard } from "@/components/ChaptersAndLeaderboard";
 import { MemberProfessionGroup, MentorProfile } from "@/lib/types";
 
 const PROFESSION_GROUPS: Array<"All" | MemberProfessionGroup> = [
@@ -287,6 +288,19 @@ export default function CommunityPage() {
       <section id="pitches" className="py-12 bg-ivory-soft border-b border-navy/12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <CommunityPitchFeed />
+        </div>
+      </section>
+
+      {/* City Chapters & Batch-Wise Leaderboard */}
+      <section className="py-10 bg-ivory border-b border-navy/12">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6">
+          <ChaptersAndLeaderboard
+            onSelectCity={(cityLabel) => {
+              setLocationFilter(cityLabel);
+              setDirectoryPage(1);
+              document.getElementById("directory")?.scrollIntoView({ behavior: "smooth" });
+            }}
+          />
         </div>
       </section>
 

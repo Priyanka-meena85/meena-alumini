@@ -1,4 +1,6 @@
-import { buildPageMetadata } from "@/lib/seo";
+import React from "react";
+import { buildBreadcrumbJsonLd, buildPageMetadata } from "@/lib/seo";
+import { JsonLd } from "@/components/JsonLd";
 
 export const metadata = buildPageMetadata({
   title: "Student Welfare & Emergency Aid",
@@ -9,5 +11,15 @@ export const metadata = buildPageMetadata({
 });
 
 export default function WelfareLayout({ children }: { children: React.ReactNode }) {
-  return children;
+  return (
+    <>
+      <JsonLd
+        data={buildBreadcrumbJsonLd([
+          { name: "Home", path: "/" },
+          { name: "Student Welfare", path: "/welfare" },
+        ])}
+      />
+      {children}
+    </>
+  );
 }

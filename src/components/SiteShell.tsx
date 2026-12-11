@@ -90,7 +90,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
                 <span className="block font-editorial font-extrabold text-sm sm:text-base xl:text-lg text-navy tracking-tight whitespace-nowrap">
                   ECA MEENA
                 </span>
-                <span className="block h-[2px] w-full rounded-full bg-gradient-to-r from-saffron via-gold to-sky my-0.5" />
+                <span className="block h-[2px] w-full rounded-full bg-gold my-0.5" />
                 <span className="block text-[9.5px] uppercase tracking-[0.11em] text-gold-deep font-bold whitespace-nowrap">
                   Educational &amp; Welfare Association
                 </span>
@@ -133,7 +133,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
                 <UserCheck className="w-3.5 h-3.5 shrink-0" />
                 <span>{t.nav.memberPortal}</span>
                 {session?.kind === "member" && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" title="Verified Member Session" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-gold" title="Verified Member Session" />
                 )}
               </Link>
               <Link
@@ -147,7 +147,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
                 <ShieldCheck className={`w-3.5 h-3.5 shrink-0 ${pathname.startsWith("/portal/admin") ? "text-navy" : "text-gold"}`} />
                 <span>{t.nav.adminErp}</span>
                 {session?.kind === "admin" && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" title="Verified Officer Session" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-gold" title="Verified Officer Session" />
                 )}
               </Link>
             </div>
@@ -333,16 +333,43 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
 
-          <div className="mt-12 pt-6 border-t border-ivory/15 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-ivory/65">
+          <div className="mt-12 pt-6 border-t border-ivory/15 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-ivory/65 pb-14 md:pb-0">
             <p>
               © 2026 GT ECA Meena Educational &amp; Welfare Association. Built with strict privacy &amp; role-based governance.
             </p>
-            <p>
-              &ldquo;Jai Meenesh&rdquo; · SANGAM—2026 Alumni &amp; Student Welfare Digital Network.
-            </p>
+            <div className="flex flex-wrap items-center gap-4">
+              <Link href="/privacy" className="hover:text-gold transition-colors">
+                Privacy Policy
+              </Link>
+              <Link href="/terms" className="hover:text-gold transition-colors">
+                Terms &amp; Charter
+              </Link>
+              <span className="text-ivory/80">
+                &ldquo;Jai Meenesh&rdquo; · SANGAM—2026
+              </span>
+            </div>
           </div>
         </div>
       </footer>
+
+      {/* Mobile Bottom Quick-Action Bar */}
+      <nav
+        aria-label="Mobile quick actions"
+        className="no-print md:hidden fixed bottom-0 inset-x-0 z-30 bg-navy text-ivory border-t border-gold/50 grid grid-cols-4 text-[11px] font-semibold"
+      >
+        <Link href="/education" className="py-2.5 text-center hover:text-gold transition-colors">
+          Scholarships
+        </Link>
+        <Link href="/welfare" className="py-2.5 text-center border-l border-ivory/10 hover:text-gold transition-colors">
+          Welfare Aid
+        </Link>
+        <Link href="/portal/member" className="py-2.5 text-center border-l border-ivory/10 text-gold">
+          Member Portal
+        </Link>
+        <Link href="/donate" className="py-2.5 text-center border-l border-ivory/10 hover:text-gold transition-colors">
+          Donate
+        </Link>
+      </nav>
     </div>
   );
 }

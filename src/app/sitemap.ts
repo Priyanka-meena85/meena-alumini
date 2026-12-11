@@ -14,6 +14,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { path: "/opportunities", priority: 0.9, changeFrequency: "daily" },
     { path: "/donate", priority: 0.85, changeFrequency: "weekly" },
     { path: "/verify", priority: 0.7, changeFrequency: "monthly" },
+    { path: "/privacy", priority: 0.5, changeFrequency: "yearly" },
+    { path: "/terms", priority: 0.5, changeFrequency: "yearly" },
     { path: "/llms.txt", priority: 0.5, changeFrequency: "monthly" },
   ];
 

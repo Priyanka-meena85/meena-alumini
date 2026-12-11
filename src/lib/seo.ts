@@ -15,6 +15,20 @@ export function getSiteUrl(): string {
   return configured.replace(/\/+$/, "");
 }
 
+export function buildBreadcrumbJsonLd(items: Array<{ name: string; path: string }>) {
+  const baseUrl = getSiteUrl();
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: items.map((item, idx) => ({
+      "@type": "ListItem",
+      position: idx + 1,
+      name: item.name,
+      item: `${baseUrl}${item.path}`,
+    })),
+  };
+}
+
 export function buildPageMetadata({
   title,
   description,
@@ -34,6 +48,7 @@ export function buildPageMetadata({
     keywords: [
       "GT ECA Meena Association",
       "ECA Meena Welfare Association",
+      "Engineering College Ajmer Alumni",
       "SANGAM 2026 Alumni Directory",
       "Student Scholarships Rajasthan",
       "Student Welfare",
@@ -50,10 +65,10 @@ export function buildPageMetadata({
       url: path,
       images: [
         {
-          url: "/eca-logo.jpg",
-          width: 512,
-          height: 512,
-          alt: "GT ECA Meena Educational and Welfare Association Logo",
+          url: "/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: `${title} — ${SITE_NAME}`,
         },
       ],
     },
@@ -61,7 +76,7 @@ export function buildPageMetadata({
       card: "summary_large_image",
       title: `${title} | ${SITE_SHORT_NAME}`,
       description,
-      images: ["/eca-logo.jpg"],
+      images: ["/opengraph-image"],
     },
     robots: noIndex
       ? { index: false, follow: false }
