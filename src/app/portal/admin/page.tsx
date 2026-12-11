@@ -3446,8 +3446,8 @@ export default function AdminPortalPage() {
 
       {/* ==================== MODAL: VIEW COMPLETE MEMBER DOSSIER & HISTORY ==================== */}
       {viewedMember && (
-        <div className="fixed inset-0 z-50 bg-navy-deep/75 flex items-center justify-center p-4">
-          <div className="bg-ivory border border-gold/60 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-xl">
+        <div className="fixed inset-0 z-50 bg-navy-deep/75 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+          <div className="bg-ivory border border-gold/60 rounded-2xl max-w-2xl w-full max-h-[90dvh] overflow-y-auto shadow-xl">
             <div className="bg-navy text-ivory px-5 py-4 flex items-start justify-between gap-4 border-b border-gold/40">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-wider text-gold">
@@ -3638,10 +3638,10 @@ export default function AdminPortalPage() {
 
       {/* ==================== MODAL: ADD / EDIT MEMBER ==================== */}
       {(addMemberOpen || editMemberId) && (
-        <div className="fixed inset-0 z-50 bg-navy-deep/75 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-navy-deep/75 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
           <form
             onSubmit={handleSaveMemberForm}
-            className="bg-ivory border border-gold/60 rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto shadow-xl"
+            className="bg-ivory border border-gold/60 rounded-2xl max-w-3xl w-full max-h-[90dvh] overflow-y-auto shadow-xl"
           >
             <div className="bg-navy text-ivory px-5 py-4 flex items-center justify-between border-b border-gold/40">
               <div>
@@ -3989,8 +3989,8 @@ export default function AdminPortalPage() {
 
       {/* ==================== MODAL: REJECT MEMBER WITH REASON ==================== */}
       {rejectTarget && (
-        <div className="fixed inset-0 z-50 bg-navy-deep/75 flex items-center justify-center p-4">
-          <div className="bg-ivory border border-gold/60 rounded-2xl max-w-md w-full shadow-xl overflow-hidden">
+        <div className="fixed inset-0 z-50 bg-navy-deep/75 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+          <div className="bg-ivory border border-gold/60 rounded-2xl max-w-md w-full max-h-[90dvh] overflow-y-auto shadow-xl">
             <div className="bg-navy text-ivory px-5 py-3.5 flex items-center justify-between border-b border-gold/40">
               <h2 className="text-sm font-bold text-ivory">Reject Membership · {rejectTarget.id}</h2>
               <button
@@ -4042,8 +4042,8 @@ export default function AdminPortalPage() {
 
       {/* ==================== MODAL: CONFIRM PERMANENT DELETE ==================== */}
       {deleteTarget && (
-        <div className="fixed inset-0 z-50 bg-navy-deep/75 flex items-center justify-center p-4">
-          <div className="bg-ivory border border-gold rounded-2xl max-w-md w-full shadow-xl overflow-hidden">
+        <div className="fixed inset-0 z-50 bg-navy-deep/75 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+          <div className="bg-ivory border border-gold rounded-2xl max-w-md w-full max-h-[90dvh] overflow-y-auto shadow-xl">
             <div className="bg-navy-deep text-ivory px-5 py-3.5 flex items-center justify-between border-b border-gold/50">
               <div className="flex items-center gap-2 text-gold">
                 <AlertTriangle className="w-4 h-4" />
@@ -4094,8 +4094,8 @@ export default function AdminPortalPage() {
 
       {/* ==================== MODAL: BULK CSV / EXCEL IMPORT ==================== */}
       {importModalOpen && (
-        <div className="fixed inset-0 z-50 bg-navy-deep/75 flex items-center justify-center p-4">
-          <div className="bg-ivory border border-gold/60 rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto shadow-xl">
+        <div className="fixed inset-0 z-50 bg-navy-deep/75 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+          <div className="bg-ivory border border-gold/60 rounded-2xl max-w-4xl w-full max-h-[90dvh] overflow-y-auto shadow-xl">
             <div className="bg-navy text-ivory px-5 py-4 flex items-center justify-between border-b border-gold/40">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-wider text-gold">Bulk CRM Importer</p>

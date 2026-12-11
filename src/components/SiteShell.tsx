@@ -13,6 +13,9 @@ import {
   MapPin,
   Mail,
   Phone,
+  Award,
+  HeartHandshake,
+  Landmark,
 } from "lucide-react";
 import { usePlatform } from "./PlatformContext";
 import { UI_COPY } from "@/lib/i18n";
@@ -84,14 +87,14 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <div className="flex items-center justify-between h-[72px] gap-3">
             {/* Brand Emblem */}
-            <Link href="/" className="flex items-center gap-2.5 shrink-0 group">
-              <EcaLogo size={46} className="transition-transform group-hover:scale-105" />
-              <div className="leading-tight">
-                <span className="block font-editorial font-extrabold text-sm sm:text-base xl:text-lg text-navy tracking-tight whitespace-nowrap">
+            <Link href="/" className="flex items-center gap-2 sm:gap-2.5 min-w-0 group">
+              <EcaLogo size={42} className="sm:w-[46px] sm:h-[46px] transition-transform group-hover:scale-105" />
+              <div className="leading-tight min-w-0">
+                <span className="block font-editorial font-extrabold text-sm sm:text-base xl:text-lg text-navy tracking-tight truncate">
                   ECA MEENA
                 </span>
                 <span className="block h-[2px] w-full rounded-full bg-gold my-0.5" />
-                <span className="block text-[9.5px] uppercase tracking-[0.11em] text-gold-deep font-bold whitespace-nowrap">
+                <span className="block text-[9px] sm:text-[9.5px] uppercase tracking-[0.1em] text-gold-deep font-bold truncate">
                   Educational &amp; Welfare Association
                 </span>
               </div>
@@ -120,8 +123,8 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
               })}
             </nav>
 
-            {/* Right Experience Switcher Buttons */}
-            <div className="hidden lg:flex items-center gap-2 shrink-0">
+            {/* Right Experience Switcher Buttons (also visible on iPad portrait md+) */}
+            <div className="hidden md:flex items-center gap-2 shrink-0 ml-auto lg:ml-0">
               <Link
                 href="/portal/member"
                 className={`inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg text-xs font-semibold border whitespace-nowrap transition-colors ${
@@ -131,7 +134,8 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
                 }`}
               >
                 <UserCheck className="w-3.5 h-3.5 shrink-0" />
-                <span>{t.nav.memberPortal}</span>
+                <span className="hidden xl:inline">{t.nav.memberPortal}</span>
+                <span className="xl:hidden">Member Portal</span>
                 {session?.kind === "member" && (
                   <span className="w-1.5 h-1.5 rounded-full bg-gold" title="Verified Member Session" />
                 )}
@@ -156,7 +160,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => setMobileOpen((o) => !o)}
-              className="lg:hidden p-2 rounded-lg border border-navy/20 text-navy hover:bg-navy/5 cursor-pointer"
+              className="lg:hidden p-2.5 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg border border-navy/20 text-navy hover:bg-navy/5 cursor-pointer shrink-0"
               aria-label="Toggle navigation menu"
               aria-expanded={mobileOpen}
             >
@@ -165,9 +169,9 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
 
-        {/* Mobile Drawer */}
+        {/* Mobile / iPad Drawer */}
         {mobileOpen && (
-          <div className="lg:hidden border-t border-navy/10 bg-ivory px-4 py-4 space-y-3 shadow-lg">
+          <div className="lg:hidden border-t border-navy/10 bg-ivory px-4 py-4 space-y-3 shadow-lg max-h-[calc(100dvh-76px)] overflow-y-auto">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
               {publicLinks.map((item) => (
                 <Link
@@ -333,7 +337,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
 
-          <div className="mt-12 pt-6 border-t border-ivory/15 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-ivory/65 pb-14 md:pb-0">
+          <div className="mt-12 pt-6 border-t border-ivory/15 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-ivory/65 pb-20 md:pb-0">
             <p>
               © 2026 GT ECA Meena Educational &amp; Welfare Association. Built with strict privacy &amp; role-based governance.
             </p>
@@ -352,22 +356,46 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
         </div>
       </footer>
 
-      {/* Mobile Bottom Quick-Action Bar */}
+      {/* Mobile Bottom Quick-Action Bar (iPhone / Android Safe-Area Aware) */}
       <nav
         aria-label="Mobile quick actions"
-        className="no-print md:hidden fixed bottom-0 inset-x-0 z-30 bg-navy text-ivory border-t border-gold/50 grid grid-cols-4 text-[11px] font-semibold"
+        className="no-print md:hidden fixed bottom-0 inset-x-0 z-30 bg-navy/95 backdrop-blur-md text-ivory border-t border-gold/50 grid grid-cols-4 text-[11px] font-semibold pb-safe shadow-[0_-4px_20px_rgba(13,22,62,0.28)]"
       >
-        <Link href="/education" className="py-2.5 text-center hover:text-gold transition-colors">
-          Scholarships
+        <Link
+          href="/education"
+          className={`min-h-[56px] flex flex-col items-center justify-center gap-0.5 transition-colors ${
+            isActive("/education") ? "text-gold" : "text-ivory/85 hover:text-gold"
+          }`}
+        >
+          <Award className="w-4 h-4" />
+          <span>Scholarships</span>
         </Link>
-        <Link href="/welfare" className="py-2.5 text-center border-l border-ivory/10 hover:text-gold transition-colors">
-          Welfare Aid
+        <Link
+          href="/welfare"
+          className={`min-h-[56px] flex flex-col items-center justify-center gap-0.5 border-l border-ivory/10 transition-colors ${
+            isActive("/welfare") ? "text-gold" : "text-ivory/85 hover:text-gold"
+          }`}
+        >
+          <HeartHandshake className="w-4 h-4" />
+          <span>Welfare Aid</span>
         </Link>
-        <Link href="/portal/member" className="py-2.5 text-center border-l border-ivory/10 text-gold">
-          Member Portal
+        <Link
+          href="/portal/member"
+          className={`min-h-[56px] flex flex-col items-center justify-center gap-0.5 border-l border-ivory/10 transition-colors ${
+            isActive("/portal/member") ? "text-gold" : "text-gold/95"
+          }`}
+        >
+          <UserCheck className="w-4 h-4" />
+          <span>Member ID</span>
         </Link>
-        <Link href="/donate" className="py-2.5 text-center border-l border-ivory/10 hover:text-gold transition-colors">
-          Donate
+        <Link
+          href="/donate"
+          className={`min-h-[56px] flex flex-col items-center justify-center gap-0.5 border-l border-ivory/10 transition-colors ${
+            isActive("/donate") ? "text-gold" : "text-ivory/85 hover:text-gold"
+          }`}
+        >
+          <Landmark className="w-4 h-4" />
+          <span>Donate</span>
         </Link>
       </nav>
     </div>

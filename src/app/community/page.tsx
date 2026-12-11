@@ -890,12 +890,12 @@ export default function CommunityPage() {
       {/* Book Mentorship Modal */}
       {bookingMentor && (
         <div
-          className="fixed inset-0 z-50 bg-navy-deep/75 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-navy-deep/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
           aria-labelledby="book-mentorship-title"
         >
-          <div className="w-full max-w-lg rounded-2xl bg-ivory text-navy border-2 border-gold shadow-2xl overflow-hidden">
+          <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl bg-ivory text-navy border-2 border-gold shadow-2xl">
             <div className="bg-navy text-ivory px-6 py-4 flex items-center justify-between border-b border-gold/40">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-gold">

@@ -231,12 +231,12 @@ export function HomeClient() {
               <Tilt3DCard maxTilt={7} className="rounded-2xl relative">
                 <div className="perspective-1200">
                   <div
-                    className={`relative transition-transform duration-500 preserve-3d min-h-[340px] ${
+                    className={`relative transition-transform duration-500 preserve-3d min-h-[370px] sm:min-h-[340px] ${
                       isCardFlipped ? "rotate-y-180" : ""
                     }`}
                   >
                     {/* FRONT SIDE */}
-                    <div className="backface-hidden rounded-2xl bg-ivory text-navy p-6 border-2 border-gold shadow-2xl space-y-4">
+                    <div className="backface-hidden rounded-2xl bg-ivory text-navy p-4 sm:p-6 border-2 border-gold shadow-2xl space-y-4">
                       <div className="flex items-center justify-between border-b border-navy/12 pb-3.5">
                         <div className="flex items-center gap-3">
                           <EcaLogo size={40} />
@@ -259,16 +259,16 @@ export function HomeClient() {
                         </button>
                       </div>
 
-                      <div className="card-navy rounded-xl p-4 flex items-center justify-between gap-4">
+                      <div className="card-navy rounded-xl p-3.5 sm:p-4 flex items-center justify-between gap-3 sm:gap-4">
                         <div className="space-y-1 min-w-0">
-                          <p className="text-[10px] uppercase tracking-[0.18em] text-gold font-semibold">
+                          <p className="text-[10px] uppercase tracking-[0.16em] text-gold font-semibold truncate">
                             GT ECA Meena Association
                           </p>
-                          <p className="font-editorial text-lg font-bold truncate">{cardMemberName}</p>
+                          <p className="font-editorial text-base sm:text-lg font-bold truncate">{cardMemberName}</p>
                           <p className="text-xs text-ivory/80 truncate">{cardMemberBatch}</p>
-                          <p className="text-xs font-mono text-gold pt-0.5">ID: {cardMemberId}</p>
+                          <p className="text-xs font-mono text-gold pt-0.5 truncate">ID: {cardMemberId}</p>
                         </div>
-                        <QrCodeMatrix value={cardMemberId} size={78} inverted />
+                        <QrCodeMatrix value={cardMemberId} size={74} inverted />
                       </div>
 
                       <div className="grid grid-cols-2 gap-3 text-xs">
@@ -284,9 +284,9 @@ export function HomeClient() {
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between pt-1 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
                         <Link
-                          href={`/portal/member?member=${encodeURIComponent(cardMemberId)}&edit=1`}
+                          href="/portal/member?edit=1"
                           className="font-semibold text-navy hover:text-gold-deep underline underline-offset-4"
                         >
                           Edit / Member Portal →
@@ -301,7 +301,7 @@ export function HomeClient() {
                     </div>
 
                     {/* BACK SIDE (3D FLIPPED) */}
-                    <div className="backface-hidden rotate-y-180 absolute inset-0 rounded-2xl card-navy p-6 border-2 border-gold shadow-2xl flex flex-col justify-between">
+                    <div className="backface-hidden rotate-y-180 absolute inset-0 rounded-2xl card-navy p-4 sm:p-6 border-2 border-gold shadow-2xl flex flex-col justify-between">
                       <div className="flex items-center justify-between border-b border-ivory/15 pb-3.5">
                         <div>
                           <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-gold">
@@ -342,9 +342,9 @@ export function HomeClient() {
                             value={quickVerifyId}
                             onChange={(e) => setQuickVerifyId(e.target.value)}
                             placeholder="e.g. SGM-1998-0001"
-                            className="flex-1 px-3 py-2 rounded-lg bg-ivory text-navy text-xs placeholder:text-navy/45 focus:outline-none"
+                            className="min-w-0 flex-1 px-3 py-2 rounded-lg bg-ivory text-navy text-xs placeholder:text-navy/45 focus:outline-none"
                           />
-                          <button type="submit" className="btn-gold px-3.5 py-2 rounded-lg text-xs inline-flex items-center gap-1 cursor-pointer">
+                          <button type="submit" className="btn-gold px-3.5 py-2 rounded-lg text-xs inline-flex items-center gap-1 shrink-0 cursor-pointer">
                             <Search className="w-3.5 h-3.5" />
                             Check
                           </button>

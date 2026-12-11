@@ -246,9 +246,9 @@ export function AiAssistantWidget() {
   ];
 
   return (
-    <div className="no-print fixed bottom-5 right-5 z-50">
+    <div className="no-print fixed bottom-20 md:bottom-5 right-3 sm:right-5 z-50">
       {open ? (
-        <div className="w-[340px] sm:w-[390px] rounded-xl bg-ivory border-2 border-gold shadow-2xl overflow-hidden flex flex-col max-h-[540px]">
+        <div className="w-[calc(100vw-1.5rem)] sm:w-[390px] rounded-xl bg-ivory border-2 border-gold shadow-2xl overflow-hidden flex flex-col max-h-[min(540px,72dvh)]">
           <div className="bg-navy text-ivory px-4 py-3.5 flex items-center justify-between border-b border-gold/40">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-full bg-gold/20 border border-gold flex items-center justify-center">
@@ -379,7 +379,7 @@ export function AiAssistantWidget() {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="flex items-center gap-2.5 px-4 py-3 rounded-full bg-navy text-ivory border border-gold shadow-xl hover:bg-navy-deep transition-transform hover:-translate-y-0.5 cursor-pointer"
+          className="flex items-center gap-2 px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-full bg-navy text-ivory border border-gold shadow-xl hover:bg-navy-deep transition-transform hover:-translate-y-0.5 cursor-pointer min-h-[44px]"
         >
           <MessageSquare className="w-4 h-4 text-gold" />
           <span className="text-xs font-semibold tracking-wide">AI Sahayak</span>

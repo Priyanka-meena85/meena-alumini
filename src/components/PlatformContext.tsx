@@ -503,7 +503,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
     >
       {children}
       {/* Toast Notifications strictly in Navy, Ivory, and Gold */}
-      <div className="no-print fixed bottom-24 right-5 z-50 flex flex-col gap-2 max-w-sm">
+      <div className="no-print fixed bottom-36 md:bottom-24 right-3 sm:right-5 z-50 flex flex-col gap-2 max-w-[calc(100vw-1.5rem)] sm:max-w-sm">
         {toasts.map((t) => (
           <div
             key={t.id}
